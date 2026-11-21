@@ -107,7 +107,7 @@ impl App {
             review = self.edit_form(ui, &readings, address);
             let start = self.edit.log.len().saturating_sub(3);
             for (ok, text) in &self.edit.log[start..] {
-                status(ui, *ok, text);
+                note(ui, text, if *ok { OK } else { FAULT });
             }
         });
         if toggle {
@@ -180,6 +180,7 @@ impl App {
             edit::parse_value(reading, &self.edit.text)
         };
         let verdict = match new {
+            Some(raw) if raw == reading.raw && def.is_flags() => None,
             None if self.edit.text.trim().is_empty() => None,
             None => Some(Err("not a number".to_string())),
             Some(raw) => Some(edit::plan(reading, raw).map(|_| raw).map_err(|e| e.to_string())),
@@ -285,9 +286,53 @@ impl App {
             self.edit.waiting += 1;
             self.send_command(Command::Write { address: item.address, id: item.id, raw: item.new });
         }
-        self.edit.setting = None;
         self.edit.text.clear();
         self.edit.flags_raw = None;
+    }
+
+    pub fn demo(&mut self, stage: u8) {
+        self.edit.demo = Some((0, stage));
+    }
+
+    pub(crate) fn demo_step(&mut self) {
+        let Some((done, last)) = self.edit.demo else {
+            return;
+        };
+        let ready =
+            self.devices.first().is_some_and(|d| d.live.is_some() && !d.settings.is_empty());
+        if !ready || self.edit.waiting > 0 || done > last {
+            return;
+        }
+        match done {
+            0 => {
+                self.tab = crate::app::Tab::Settings;
+                self.edit.on = true;
+                self.edit.select(Some(2));
+                self.edit.text = "28.4".into();
+            }
+            1 => {
+                let reading = self.settings().iter().find(|r| r.id == 2).cloned();
+                let address = self.device().map_or(0, |d| d.address);
+                if let Some(reading) = reading
+                    && let Some(raw) = edit::parse_value(&reading, "28.4")
+                {
+                    let item = edit::pending(address, &reading, raw);
+                    self.edit.confirm = Some(Confirm {
+                        title: format!("Write {} to device {address}?", item.name),
+                        items: vec![item],
+                        skipped: Vec::new(),
+                        restore: false,
+                    });
+                }
+            }
+            2 | 4 => {
+                if let Some(confirm) = self.edit.confirm.take() {
+                    self.accept_confirm(&confirm);
+                }
+            }
+            _ => self.start_restore(),
+        }
+        self.edit.demo = Some((done + 1, last));
     }
 
     pub(crate) fn confirm_modal(&mut self, ctx: &egui::Context) {

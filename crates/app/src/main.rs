@@ -23,6 +23,20 @@ fn main() -> ExitCode {
                 Some(p) => open = Some(PathBuf::from(p)),
                 None => return usage(),
             },
+            #[cfg(feature = "writes")]
+            "--demo" => match args.next().as_deref() {
+                Some("edit") => app.demo(0),
+                Some("confirm") => app.demo(1),
+                Some("written") => app.demo(2),
+                Some("restore") => app.demo(3),
+                Some("restored") => app.demo(4),
+                _ => return usage(),
+            },
+            #[cfg(feature = "writes")]
+            "--snapshot-dir" => match args.next() {
+                Some(p) => app.snapshot_dir = PathBuf::from(p),
+                None => return usage(),
+            },
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;

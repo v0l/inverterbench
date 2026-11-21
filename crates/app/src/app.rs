@@ -332,7 +332,10 @@ impl App {
         });
         self.browser_modal(&ctx);
         #[cfg(feature = "writes")]
-        self.confirm_modal(&ctx);
+        {
+            self.demo_step();
+            self.confirm_modal(&ctx);
+        }
         if let Some((ok, text)) = self.notice.clone() {
             let tone = if ok { Tone::Ok } else { Tone::Fault };
             if toast(&ctx, "notice", &text, tone) {

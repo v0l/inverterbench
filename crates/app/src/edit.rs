@@ -43,6 +43,7 @@ pub struct EditState {
     pub log: Vec<(bool, String)>,
     pub waiting: usize,
     pub sent: usize,
+    pub demo: Option<(u8, u8)>,
 }
 
 impl EditState {
@@ -51,7 +52,7 @@ impl EditState {
     }
 
     pub fn reset(&mut self) {
-        *self = EditState { allow_real: self.allow_real, ..EditState::default() };
+        *self = EditState { allow_real: self.allow_real, demo: self.demo, ..EditState::default() };
     }
 
     pub fn select(&mut self, id: Option<u16>) {
