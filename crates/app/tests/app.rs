@@ -1,6 +1,9 @@
+#[cfg(not(feature = "writes"))]
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+#[cfg(not(feature = "writes"))]
+use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::Queryable;
 use inverter_config::app::{App, State, Tab};
 use inverter_config::rows::{self, Badge, Kind};
 use inverter_config::worker::Source;
@@ -139,13 +142,16 @@ fn the_settings_table_has_the_rows_the_device_reports() {
         "Disable Wave Check",
         "SETTINGS",
         "FLAGS",
-        "READ ONLY",
     ] {
         assert!(
             shown.to_uppercase().contains(&want.to_uppercase()),
             "missing {want:?} in:\n{shown}"
         );
     }
+    #[cfg(not(feature = "writes"))]
+    assert!(shown.to_uppercase().contains("READ ONLY"));
+    #[cfg(feature = "writes")]
+    assert!(shown.to_uppercase().contains("SIMULATOR ONLY"));
 }
 
 #[test]
@@ -188,6 +194,7 @@ fn flags_9_10_and_12_carry_the_not_promoted_badge() {
 }
 
 #[test]
+#[cfg(not(feature = "writes"))]
 fn nothing_in_the_settings_view_can_edit_a_setting() {
     let mut h = connected([1280.0, 4000.0]);
     show_tab(&mut h, Tab::Settings);

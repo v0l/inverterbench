@@ -74,7 +74,7 @@ the 26.4 V the appendix prints from the DC info frame.
 | CommandGetRAMVarInfo, scale, offset, signed and bit variables | 7.3.9 | Done | `Mk2::ram_var_info`, `RamVarInfo` |
 | Units table | 7.3.10 | Data | `data/vebus.toml` |
 | RAM variable, setting, flag and virtual switch tables | 7.3.13 | Data | `data/vebus.toml`, `table.rs` |
-| CommandWriteSetting, CommandWriteRAMVar, CommandWriteData | 7.3.5-7.3.7 | Encoders only, locked | `write.rs` |
+| CommandWriteSetting, CommandWriteRAMVar, CommandWriteData | 7.3.5-7.3.7 | Done, locked, simulator only | `write.rs`, `Mk2::write_setting` |
 | Simulator Multi built from appendix 1 and 2 | Appendix 1, 2 | Done | `SimMulti` |
 | Replay of the appendix 2 dump | Appendix 2 | Done | `ReplayLink`, `data/appendix2.log`, `tests/appendix2.rs` |
 | Serial link | 3.1 | Done, behind the `serial` feature | `link.rs` |
@@ -85,7 +85,7 @@ the 26.4 V the appendix prints from the DC info frame.
 
 ## Writing
 
-No code in this slice writes a setting or RAM variable to a device. `write::WritePlan` checks a proposed
+Writing is documented in `docs/writing.md`. `write::WritePlan` checks a proposed
 write and refuses it when:
 
 - the setting or RAM variable ID is not in the table (`UnknownSetting`, `UnknownRamVar`);
@@ -98,9 +98,10 @@ write and refuses it when:
 - flag 3 (Disable Wave Check) and flag 7 would not hold inverted values.
 
 Turning a plan into bytes needs `write::write_setting` or `write::write_ram_var`, which take an
-`&Unlocked`. `Unlocked` has a private field and nothing creates one, and `tests/write_refusals.rs`
-fails if any source file starts to. The simulator records any write command it is sent and never applies
-it.
+`&Unlocked`. The only constructor is `Unlocked::for_session`, called from `Mk2::write_setting` and
+`Mk2::write_ram_var` after the device is identified, the setting was read and a snapshot was provided.
+`tests/write_refusals.rs` fails if any other source file builds one. `SimMulti` applies writes within
+the device's range and has misbehaving modes (`Misbehaviour`) for the failure paths.
 
 ## Probe
 

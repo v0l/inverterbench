@@ -6,6 +6,11 @@ use crate::info::{AcInfo, DcInfo, InfoFrame, MasterMultiLed};
 use crate::link::{Link, MASTER_MULTI_LED_TIMEOUT};
 use crate::scale::{RamScales, RamValue, RamVarInfo, SettingInfo};
 use crate::table::{SettingDef, table};
+use crate::write::{
+    FailureCause, Restore, SessionProof, SnapshotReceipt, Target, Unlocked, WriteError,
+    WriteFailure, WritePlan, Written, firmware_known, state_allows_write,
+};
+use std::collections::BTreeMap;
 use std::io;
 use std::time::{Duration, Instant};
 
@@ -81,6 +86,9 @@ pub struct Mk2<L: Link> {
     pending: Vec<Frame>,
     unsolicited: Vec<Frame>,
     ram_scales: RamScales,
+    address: Option<u8>,
+    firmware: BTreeMap<u8, u32>,
+    snapshot: Option<SnapshotReceipt>,
 }
 
 impl<L: Link> Mk2<L> {
@@ -91,6 +99,9 @@ impl<L: Link> Mk2<L> {
             pending: Vec::new(),
             unsolicited: Vec::new(),
             ram_scales: RamScales::default(),
+            address: None,
+            firmware: BTreeMap::new(),
+            snapshot: None,
         }
     }
 
@@ -194,10 +205,14 @@ impl<L: Link> Mk2<L> {
     }
 
     pub fn select_address(&mut self, address: u8) -> Result<u8> {
-        self.exchange(&request::select_address(address), "address", |f| match Reply::parse(f) {
-            Reply::Address(a) => Some(a.address),
-            _ => None,
-        })
+        let selected = self.exchange(&request::select_address(address), "address", |f| {
+            match Reply::parse(f) {
+                Reply::Address(a) => Some(a.address),
+                _ => None,
+            }
+        })?;
+        self.address = (selected <= crate::command::MAX_ADDRESS).then_some(selected);
+        Ok(selected)
     }
 
     pub fn led_status(&mut self) -> Result<LedStatus> {
@@ -242,7 +257,11 @@ impl<L: Link> Mk2<L> {
         let low = find(&low, wreply::VERSION_PART0, "software version part 0")?;
         let high = self.winmon(&request::software_version_part1(), "software version", 1)?;
         let high = find(&high, wreply::VERSION_PART1, "software version part 1")?;
-        Ok(device_version(low.value(), high.value()))
+        let version = device_version(low.value(), high.value());
+        if let Some(address) = self.address {
+            self.firmware.insert(address, version);
+        }
+        Ok(version)
     }
 
     pub fn device_state(&mut self) -> Result<DeviceState> {
@@ -324,6 +343,163 @@ impl<L: Link> Mk2<L> {
         let info = self.setting_info(id)?.ok_or(Error::NotSupported("setting", id))?;
         let raw = self.read_setting_raw(id)?;
         Ok(SettingReading { id, raw, info })
+    }
+
+    pub fn provide_snapshot(
+        &mut self,
+        receipt: SnapshotReceipt,
+    ) -> std::result::Result<(), WriteError> {
+        let size = std::fs::metadata(&receipt.path)
+            .map_err(|e| WriteError::SnapshotUnusable(format!("{}: {e}", receipt.path.display())))?
+            .len();
+        if size == 0 || receipt.settings.is_empty() {
+            return Err(WriteError::SnapshotUnusable("it is empty".into()));
+        }
+        self.snapshot = Some(receipt);
+        Ok(())
+    }
+
+    pub fn has_snapshot(&self) -> bool {
+        self.snapshot.is_some()
+    }
+
+    fn session_address(&self) -> std::result::Result<u8, WriteError> {
+        let address = self.address.ok_or(WriteError::NotIdentified)?;
+        let firmware = self.firmware.get(&address).ok_or(WriteError::NotIdentified)?;
+        if !firmware_known(*firmware) {
+            return Err(WriteError::UnknownFirmware(*firmware));
+        }
+        Ok(address)
+    }
+
+    fn check_state(&mut self) -> std::result::Result<(), WriteError> {
+        let state = self.device_state()?;
+        if state_allows_write(state) { Ok(()) } else { Err(WriteError::DeviceNotReady(state)) }
+    }
+
+    pub fn write_setting(
+        &mut self,
+        id: u16,
+        value: u16,
+    ) -> std::result::Result<Written, WriteError> {
+        let address = self.session_address()?;
+        let current = self.read_setting(id)?;
+        let plan = WritePlan::setting(table(), id, value, current.raw, Some(&current.info))?;
+        let target = plan.target();
+        let in_snapshot = self
+            .snapshot
+            .as_ref()
+            .ok_or(WriteError::NoSnapshot)?
+            .settings
+            .contains_key(&(address, id));
+        if !in_snapshot {
+            return Err(WriteError::NotRead(target));
+        }
+        self.check_state()?;
+        self.apply(address, plan.with_previous(current.raw))
+    }
+
+    pub fn write_ram_var(
+        &mut self,
+        id: u8,
+        value: u16,
+    ) -> std::result::Result<Written, WriteError> {
+        let address = self.session_address()?;
+        let info = match self.ram_scales.get(id) {
+            Some(info) => Some(*info),
+            None => self.ram_var_info(id)?,
+        };
+        let previous = self.read_ram_var_raw(id)?;
+        let plan = WritePlan::ram_var(table(), id, value, info.as_ref())?;
+        if self.snapshot.is_none() {
+            return Err(WriteError::NoSnapshot);
+        }
+        self.check_state()?;
+        self.apply(address, plan.with_previous(previous))
+    }
+
+    fn apply(&mut self, address: u8, plan: WritePlan) -> std::result::Result<Written, WriteError> {
+        let target = plan.target();
+        let previous = plan.previous().unwrap_or(0);
+        let outcome = self.send_plan(address, &plan);
+        let read_back = self.read_target(target);
+        let cause = match (&outcome, &read_back) {
+            (Ok(()), Ok(v)) if *v == plan.value() => {
+                return Ok(Written { target, previous, read_back: *v });
+            }
+            (Err(c), _) => c.clone(),
+            (Ok(()), Ok(_)) => FailureCause::Mismatch,
+            (Ok(()), Err(e)) => FailureCause::ReadBackFailed(e.to_string()),
+        };
+        let found = read_back.as_ref().ok().copied();
+        let restore = if found == Some(previous) {
+            Restore::NotNeeded
+        } else {
+            self.restore(address, &plan, previous)
+        };
+        Err(WriteError::Failed(Box::new(WriteFailure {
+            target,
+            wanted: plan.value(),
+            previous,
+            found,
+            cause,
+            restore,
+        })))
+    }
+
+    fn restore(&mut self, address: u8, plan: &WritePlan, previous: u16) -> Restore {
+        let undo = plan.restoring(previous);
+        if let Err(c) = self.send_plan(address, &undo) {
+            return Restore::Failed(c.to_string());
+        }
+        match self.read_target(plan.target()) {
+            Ok(v) if v == previous => Restore::Restored,
+            Ok(v) => Restore::Failed(format!("read back {v}")),
+            Err(e) => Restore::Failed(e.to_string()),
+        }
+    }
+
+    fn read_target(&mut self, target: Target) -> Result<u16> {
+        match target {
+            Target::Setting(id) => self.read_setting_raw(id),
+            Target::RamVar(id) => self.read_ram_var_raw(id),
+        }
+    }
+
+    fn send_plan(
+        &mut self,
+        address: u8,
+        plan: &WritePlan,
+    ) -> std::result::Result<(), FailureCause> {
+        let proof = SessionProof::issue(address, plan.target());
+        let unlocked = Unlocked::for_session(&proof);
+        let frames = match plan.target() {
+            Target::Setting(_) => crate::write::write_setting(&unlocked, plan),
+            Target::RamVar(_) => crate::write::write_ram_var(&unlocked, plan),
+        }
+        .ok_or_else(|| FailureCause::NoAcknowledge("plan and command do not match".into()))?;
+        let ok = match plan.target() {
+            Target::Setting(_) => wreply::SETTING_WRITE_OK,
+            Target::RamVar(_) => wreply::RAM_WRITE_OK,
+        };
+        let [select, data] = frames;
+        self.send(&select).map_err(|e| FailureCause::NoAcknowledge(e.to_string()))?;
+        self.send(&data).map_err(|e| FailureCause::NoAcknowledge(e.to_string()))?;
+        let timeout = self.link.timeout();
+        let code = self
+            .receive("write acknowledge", timeout, |f| match Reply::parse(f) {
+                Reply::Winmon { frames, .. } => frames
+                    .iter()
+                    .find(|w| {
+                        w.code == ok
+                            || w.code == wreply::UNKNOWN_COMMAND
+                            || w.code == wreply::ACCESS_LEVEL_REQUIRED
+                    })
+                    .map(|w| w.code),
+                _ => None,
+            })
+            .map_err(|e| FailureCause::NoAcknowledge(e.to_string()))?;
+        if code == ok { Ok(()) } else { Err(FailureCause::Rejected(code)) }
     }
 
     pub fn discover(&mut self) -> Result<Vec<u8>> {

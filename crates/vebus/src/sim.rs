@@ -31,6 +31,19 @@ pub struct SimMultiState {
     pub master_multi_led: Vec<u8>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Misbehaviour {
+    DropWrite,
+    WrongReadBack,
+    SilentMidWrite,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Selected {
+    Setting(u16),
+    RamVar(u8),
+}
+
 pub struct SimMulti {
     pub devices: BTreeMap<u8, SimDevice>,
     pub system: SimMultiState,
@@ -41,6 +54,9 @@ pub struct SimMulti {
     timeout: Duration,
     write_attempts: Vec<Frame>,
     requests: Vec<Frame>,
+    selected: Option<Selected>,
+    misbehaviour: Option<(Misbehaviour, bool)>,
+    applied: Vec<(u8, u16, u16)>,
 }
 
 fn setting(sc: i16, offset: i16, default: u16, minimum: u16, maximum: u16) -> SettingInfo {
@@ -187,6 +203,88 @@ impl SimMulti {
             timeout: DEFAULT_TIMEOUT,
             write_attempts: Vec::new(),
             requests: Vec::new(),
+            selected: None,
+            misbehaviour: None,
+            applied: Vec::new(),
+        }
+    }
+
+    pub fn misbehaving(mut self, how: Misbehaviour) -> Self {
+        self.misbehaviour = Some((how, false));
+        self
+    }
+
+    pub fn always_misbehaving(mut self, how: Misbehaviour) -> Self {
+        self.misbehaviour = Some((how, true));
+        self
+    }
+
+    pub fn applied_writes(&self) -> &[(u8, u16, u16)] {
+        &self.applied
+    }
+
+    fn take_misbehaviour(&mut self) -> Option<Misbehaviour> {
+        let (how, persistent) = self.misbehaviour?;
+        if !persistent {
+            self.misbehaviour = None;
+        }
+        Some(how)
+    }
+
+    fn writable(device: &SimDevice, id: u16, value: u16) -> bool {
+        let Some(info) = device.setting_info.get(&id) else {
+            return false;
+        };
+        if crate::table::table().setting(id).is_some_and(|d| d.is_flags()) {
+            value & !info.maximum == 0
+        } else {
+            info.contains(value)
+        }
+    }
+
+    fn handle_write_data(&mut self, value: u16) {
+        let Some(selected) = self.selected.take() else {
+            return self.send_winmon(&[(wreply::UNKNOWN_COMMAND, 0)]);
+        };
+        let address = self.address;
+        let how = self.take_misbehaviour();
+        if how == Some(Misbehaviour::SilentMidWrite) {
+            return;
+        }
+        let Some(device) = self.devices.get_mut(&address) else {
+            return;
+        };
+        match selected {
+            Selected::Setting(id) => {
+                if !Self::writable(device, id, value) {
+                    return self.send_winmon(&[(wreply::UNKNOWN_COMMAND, 0)]);
+                }
+                let stored = match how {
+                    Some(Misbehaviour::DropWrite) => None,
+                    Some(Misbehaviour::WrongReadBack) => Some(value ^ 1),
+                    _ => Some(value),
+                };
+                if let Some(stored) = stored {
+                    device.settings.insert(id, stored);
+                    self.applied.push((address, id, stored));
+                }
+                self.send_winmon(&[(wreply::SETTING_WRITE_OK, 0)]);
+            }
+            Selected::RamVar(id) => {
+                if !device.ram.contains_key(&id) {
+                    return self.send_winmon(&[(wreply::UNKNOWN_COMMAND, 0)]);
+                }
+                match how {
+                    Some(Misbehaviour::DropWrite) => {}
+                    Some(Misbehaviour::WrongReadBack) => {
+                        device.ram.insert(id, value ^ 1);
+                    }
+                    _ => {
+                        device.ram.insert(id, value);
+                    }
+                }
+                self.send_winmon(&[(wreply::RAM_WRITE_OK, 0)]);
+            }
         }
     }
 
@@ -329,15 +427,19 @@ impl SimMulti {
                 ]),
                 None => self.send_winmon(&[(wreply::SETTING_SCALE, 0)]),
             },
-            c if [
-                WCommand::WriteRamVar,
-                WCommand::WriteSetting,
-                WCommand::WriteData,
-                WCommand::WriteViaId,
-            ]
-            .iter()
-            .any(|w| *w as u8 == c) =>
-            {
+            c if c == WCommand::WriteRamVar as u8 => {
+                self.write_attempts.push(frame.clone());
+                self.selected = Some(Selected::RamVar(info0));
+            }
+            c if c == WCommand::WriteSetting as u8 => {
+                self.write_attempts.push(frame.clone());
+                self.selected = Some(Selected::Setting(id));
+            }
+            c if c == WCommand::WriteData as u8 => {
+                self.write_attempts.push(frame.clone());
+                self.handle_write_data(id);
+            }
+            c if c == WCommand::WriteViaId as u8 => {
                 self.write_attempts.push(frame.clone());
                 self.send_winmon(&unknown)
             }
