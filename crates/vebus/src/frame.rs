@@ -1,4 +1,5 @@
 pub const BAUD_RATE: u32 = 2400;
+pub const MK3_BAUD_RATE: u32 = BAUD_RATE;
 pub const MK2_MARKER: u8 = 0xFF;
 pub const LED_APPENDED: u8 = 0x80;
 pub const MAX_BODY_LEN: usize = 0x7F;

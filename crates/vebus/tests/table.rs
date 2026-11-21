@@ -38,7 +38,8 @@ fn units_section_7_3_10_matches_the_document() {
 #[test]
 fn not_promoted_flags_are_exactly_9_10_and_12() {
     let t = table();
-    let not_promoted: Vec<u8> = (0..=63).filter(|b| t.flag_status(*b) == FlagStatus::NotPromoted).collect();
+    let not_promoted: Vec<u8> =
+        (0..=63).filter(|b| t.flag_status(*b) == FlagStatus::NotPromoted).collect();
     assert_eq!(not_promoted, vec![9, 10, 12]);
 }
 

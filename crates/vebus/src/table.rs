@@ -132,7 +132,9 @@ impl SettingDef {
     }
 
     pub fn flag_bit(&self, bit_in_word: u8) -> Option<u8> {
-        self.flags_base.filter(|_| bit_in_word < FLAG_BITS_PER_SETTING).map(|base| base + bit_in_word)
+        self.flags_base
+            .filter(|_| bit_in_word < FLAG_BITS_PER_SETTING)
+            .map(|base| base + bit_in_word)
     }
 
     pub fn unit(&self) -> &'static Unit {

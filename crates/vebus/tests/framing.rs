@@ -13,7 +13,8 @@ const APPENDIX1_REQUESTS: &[&[u8]] = &[
     &[0x07, 0xFF, b'S', 0x03, 0x3B, 0x01, 0x01, 0x80, 0xE7],
 ];
 
-const APPENDIX1_REPLIES: &[&[u8]] = &[&[0x05, 0xFF, b'A', 0x01, 0x00, 0x00, 0xBA], &[0x02, 0xFF, b'S', 0xAC]];
+const APPENDIX1_REPLIES: &[&[u8]] =
+    &[&[0x05, 0xFF, b'A', 0x01, 0x00, 0x00, 0xBA], &[0x02, 0xFF, b'S', 0xAC]];
 
 #[test]
 fn appendix1_frames_encode_byte_for_byte() {
@@ -34,7 +35,8 @@ fn appendix1_frames_sum_to_zero() {
 
 #[test]
 fn appendix1_stream_decodes_every_frame() {
-    let stream: Vec<u8> = APPENDIX1_REQUESTS.iter().chain(APPENDIX1_REPLIES).flat_map(|f| f.to_vec()).collect();
+    let stream: Vec<u8> =
+        APPENDIX1_REQUESTS.iter().chain(APPENDIX1_REPLIES).flat_map(|f| f.to_vec()).collect();
     let frames = decode_all(&stream);
     assert_eq!(frames.len(), APPENDIX1_REQUESTS.len() + APPENDIX1_REPLIES.len());
     assert_eq!(frames[6].command(), Some(b'L'));
@@ -52,7 +54,10 @@ fn led_appended_frame_sets_length_msb() {
 #[test]
 fn zero_padding_only_when_last_byte_is_ff() {
     let ends_ff = Frame::mk2(b'W', &[0x31, 0xFF]);
-    assert_eq!(ends_ff.encode_zero_padded().unwrap(), vec![0x05, 0xFF, b'W', 0x31, 0xFF, 0x00, 0x75]);
+    assert_eq!(
+        ends_ff.encode_zero_padded().unwrap(),
+        vec![0x05, 0xFF, b'W', 0x31, 0xFF, 0x00, 0x75]
+    );
     assert_eq!(ends_ff.encode().unwrap(), vec![0x04, 0xFF, b'W', 0x31, 0xFF, 0x76]);
     let plain = Frame::mk2(b'W', &[0x31, 0x02, 0x00]);
     assert_eq!(plain.encode_zero_padded().unwrap(), plain.encode().unwrap());
@@ -66,7 +71,8 @@ fn oversized_frame_is_refused() {
 
 #[test]
 fn vebus_info_frame_without_marker_decodes() {
-    let mut bytes = vec![0x0F, 0x20, 0x7F, 0x9A, 0x81, 0x79, 0x0C, 0x51, 0x0A, 0, 0, 0, 0, 0, 0, 0x88];
+    let mut bytes =
+        vec![0x0F, 0x20, 0x7F, 0x9A, 0x81, 0x79, 0x0C, 0x51, 0x0A, 0, 0, 0, 0, 0, 0, 0x88];
     bytes.push(checksum(&bytes));
     let frames = decode_all(&bytes);
     assert_eq!(frames.len(), 1);
@@ -105,9 +111,16 @@ fn arb_quiet_frame() -> impl Strategy<Value = Frame> {
     arb_frame_with(0x00u8..0x20, 20)
 }
 
-fn arb_frame_with(byte: impl Strategy<Value = u8> + Clone + 'static, max: usize) -> impl Strategy<Value = Frame> {
-    let mk2 = (byte.clone(), prop::collection::vec(byte.clone(), 0..=max)).prop_map(|(c, d)| Frame::mk2(c, &d));
-    let vebus = (prop::sample::select(vec![0x20u8, 0x3C, 0x40, 0x41]), prop::collection::vec(byte.clone(), 0..=max))
+fn arb_frame_with(
+    byte: impl Strategy<Value = u8> + Clone + 'static,
+    max: usize,
+) -> impl Strategy<Value = Frame> {
+    let mk2 = (byte.clone(), prop::collection::vec(byte.clone(), 0..=max))
+        .prop_map(|(c, d)| Frame::mk2(c, &d));
+    let vebus = (
+        prop::sample::select(vec![0x20u8, 0x3C, 0x40, 0x41]),
+        prop::collection::vec(byte.clone(), 0..=max),
+    )
         .prop_map(|(t, d)| Frame::vebus(t, &d));
     let base = prop_oneof![mk2, vebus];
     (base, prop::option::of((byte.clone(), byte))).prop_map(|(f, led)| match led {
