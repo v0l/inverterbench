@@ -112,3 +112,21 @@ cargo run -p vebus --example probe -- --port /dev/ttyUSB0
 It prints the MK2 firmware, the devices found, the device firmware and state, LEDs, a few RAM variables,
 the DC and AC info frames, the input current limits and a set of settings with units and ranges. It only
 sends read commands.
+
+## VE Configure files (.rvms)
+
+`vebus::rvms::Rvms` reads a VE Configure remote export, read only. Layout (little endian), worked out
+against section 7.3.13.2 and a real two-unit export:
+
+| part | layout |
+|---|---|
+| file | u16 length, `VEConfig setting section file`, then sections |
+| section | u16 name length, name, u32 absolute end offset, payload |
+| `Mk2vscInfo` | VE Configure version as u16 length plus text at payload offset 4 |
+| `BareSettingInfo` | u32 firmware at 4, then from offset 11 one 10 byte entry per setting ID: scale, offset, default, minimum, maximum as u16. Scale 0 means not supported. |
+| `BareSettingData` | one per unit: u32 firmware at 8, u16 length plus serial at 0x24, then u16 raw values per setting ID from 0x46 |
+
+Every raw value in the reference file sits inside its own minimum and maximum, and setting 63 carries the
+0x8000 bias the table describes. `Rvms::sim` builds a `SimMulti` from the units. The fixture
+`crates/vebus/tests/data/reference.rvms` is cut down from a real export with the serial numbers blanked.
+The app opens `.rvms` files from "open snapshot".

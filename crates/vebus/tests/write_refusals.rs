@@ -166,6 +166,7 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
         include_str!("../src/frame.rs"),
         include_str!("../src/info.rs"),
         include_str!("../src/link.rs"),
+        include_str!("../src/rvms.rs"),
         include_str!("../src/scale.rs"),
         include_str!("../src/sim.rs"),
         include_str!("../src/table.rs"),
@@ -186,5 +187,5 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
     );
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = std::fs::read_dir(dir).unwrap().count();
-    assert_eq!(files, 11, "a new source file must be added to this check");
+    assert_eq!(files, 12, "a new source file must be added to this check");
 }

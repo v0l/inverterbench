@@ -170,20 +170,40 @@ impl App {
     }
 
     pub fn open_snapshot(&mut self, path: &Path) -> Result<(), String> {
-        let snapshot = Snapshot::open(path)?;
+        let devices = if path.extension().is_some_and(|e| e == "rvms") {
+            let rvms = vebus::rvms::Rvms::open(path)?;
+            rvms.units
+                .iter()
+                .enumerate()
+                .map(|(address, unit)| Device {
+                    address: address as u8,
+                    firmware: unit.firmware,
+                    state: None,
+                    live: None,
+                    settings: unit
+                        .settings
+                        .iter()
+                        .map(|(&id, &raw)| vebus::SettingReading { id, raw, info: rvms.info[&id] })
+                        .collect(),
+                    trouble: None,
+                })
+                .collect()
+        } else {
+            Snapshot::open(path)?
+                .devices
+                .iter()
+                .map(|d| Device {
+                    address: d.address,
+                    firmware: d.firmware,
+                    state: None,
+                    live: None,
+                    settings: d.settings.iter().map(SettingSnapshot::reading).collect(),
+                    trouble: None,
+                })
+                .collect()
+        };
         self.disconnect();
-        self.devices = snapshot
-            .devices
-            .iter()
-            .map(|d| Device {
-                address: d.address,
-                firmware: d.firmware,
-                state: None,
-                live: None,
-                settings: d.settings.iter().map(SettingSnapshot::reading).collect(),
-                trouble: None,
-            })
-            .collect();
+        self.devices = devices;
         self.state = State::File(path.to_path_buf());
         if let Some(dir) = path.parent() {
             self.snapshot_dir = dir.to_path_buf();
@@ -516,7 +536,7 @@ impl App {
                 .suffixes(&[SUFFIX])
                 .folders(true),
             Picking::Open => Browser::new("open a settings snapshot", &self.snapshot_dir)
-                .suffixes(&[SUFFIX])
+                .suffixes(&[SUFFIX, vebus::rvms::SUFFIX])
                 .folders(false),
         };
         self.browser = Some((picking, browser));

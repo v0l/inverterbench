@@ -3,6 +3,7 @@ pub mod command;
 pub mod frame;
 pub mod info;
 pub mod link;
+pub mod rvms;
 pub mod scale;
 pub mod sim;
 pub mod table;

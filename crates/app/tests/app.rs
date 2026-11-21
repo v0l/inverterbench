@@ -259,6 +259,20 @@ fn a_snapshot_round_trips() {
 }
 
 #[test]
+fn a_ve_configure_file_opens_read_only() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../vebus/tests/data/reference.rvms");
+    let mut h = harness([1280.0, 800.0], App::new());
+    h.state_mut().open_snapshot(&path).unwrap();
+    h.run_steps(3);
+    assert_eq!(h.state().devices.len(), 2);
+    assert!(matches!(h.state().state, State::File(_)));
+    assert!(!h.state().connected());
+    show_tab(&mut h, Tab::Settings);
+    assert!(text(&h).contains("56.80 V"));
+}
+
+#[test]
 fn save_settings_opens_the_folder_browser() {
     let mut h = connected([1280.0, 800.0]);
     show_tab(&mut h, Tab::Settings);
