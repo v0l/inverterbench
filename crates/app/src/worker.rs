@@ -236,7 +236,7 @@ fn session<L: Link>(
     mk2: &mut Mk2<L>,
     commands: &Receiver<Command>,
     out: &Outbox,
-    policy: Policy,
+    #[cfg_attr(not(feature = "writes"), allow(unused_variables))] policy: Policy,
 ) -> Result<(), Error> {
     let version = mk2.mk2_version()?;
     let addresses = mk2.discover()?;
