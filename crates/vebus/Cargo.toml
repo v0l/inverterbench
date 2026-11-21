@@ -1,0 +1,19 @@
+[package]
+name = "vebus"
+description = "Victron VE.Bus MK2/MK3 protocol: framing, read commands, setting tables and a simulator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["serial"]
+serial = ["dep:serialport"]
+
+[dependencies]
+serde.workspace = true
+serialport = { workspace = true, optional = true }
+toml.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
