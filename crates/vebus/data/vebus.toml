@@ -1,0 +1,705 @@
+source = "Interfacing with VE.Bus products - MK2 Protocol 3.14, section 7.3.10 and 7.3.13"
+
+[units.voltage]
+symbol = "V"
+name = "Volt"
+section = "7.3.10"
+
+[units.current]
+symbol = "A"
+name = "Ampere"
+section = "7.3.10"
+
+[units.time]
+symbol = "min"
+name = "Minute"
+section = "7.3.10"
+
+[units.power]
+symbol = "W"
+name = "Watt"
+section = "7.3.13.1"
+
+[units.period]
+symbol = "0.1 s"
+name = "Period, time base 0.1 s"
+section = "7.3.13.1"
+
+[units.capacity]
+symbol = "Ah"
+name = "Ampere hour"
+section = "7.3.13.2"
+
+[units.percent]
+symbol = "%"
+name = "Percent"
+section = "7.3.13.2"
+
+[units.ratio]
+symbol = ""
+name = "Ratio"
+section = "7.3.13.1"
+
+[units.factor]
+symbol = ""
+name = "Factor"
+section = "7.3.13.2"
+
+[units.count]
+symbol = ""
+name = "Count"
+section = "7.3.13.2"
+
+[units.choice]
+symbol = ""
+name = "Enumerated choice"
+section = "7.3.13.2"
+
+[units.flags]
+symbol = ""
+name = "Bit mask"
+section = "7.3.13.3"
+
+[units.bit]
+symbol = ""
+name = "Single bit"
+section = "7.3.9"
+
+[[ram_var]]
+id = 0
+name = "UMainsRMS"
+unit = "voltage"
+
+[[ram_var]]
+id = 1
+name = "IMainsRMS"
+unit = "current"
+
+[[ram_var]]
+id = 2
+name = "UInverterRMS"
+unit = "voltage"
+
+[[ram_var]]
+id = 3
+name = "IInverterRMS"
+unit = "current"
+
+[[ram_var]]
+id = 4
+name = "UBat"
+unit = "voltage"
+
+[[ram_var]]
+id = 5
+name = "IBat"
+unit = "current"
+
+[[ram_var]]
+id = 6
+name = "UBatRMS"
+detail = "RMS value of ripple voltage"
+unit = "voltage"
+
+[[ram_var]]
+id = 7
+name = "InverterPeriodTime"
+unit = "period"
+
+[[ram_var]]
+id = 8
+name = "MainsPeriodTime"
+unit = "period"
+
+[[ram_var]]
+id = 9
+name = "SignedACLoadCurrent"
+unit = "current"
+
+[[ram_var]]
+id = 10
+name = "VirtualSwitchPosition"
+unit = "bit"
+
+[[ram_var]]
+id = 11
+name = "IgnoreACInputState"
+unit = "bit"
+
+[[ram_var]]
+id = 12
+name = "MultiFunctionalRelayState"
+unit = "bit"
+
+[[ram_var]]
+id = 13
+name = "ChargeState"
+detail = "Battery monitor function"
+unit = "ratio"
+
+[[ram_var]]
+id = 14
+name = "InverterPowerFiltered"
+detail = "Positive is AC to DC (charging), negative is DC to AC (inverting)"
+unit = "power"
+signed = true
+
+[[ram_var]]
+id = 15
+name = "InverterPowerFiltered2"
+detail = "Listed twice in the document with the same text as 14"
+unit = "power"
+signed = true
+
+[[ram_var]]
+id = 16
+name = "OutputPowerFiltered"
+detail = "Positive is towards the loads"
+unit = "power"
+signed = true
+
+[[ram_var]]
+id = 17
+name = "InverterPowerUnfiltered"
+unit = "power"
+signed = true
+
+[[ram_var]]
+id = 18
+name = "InverterPowerUnfiltered2"
+unit = "power"
+signed = true
+
+[[ram_var]]
+id = 19
+name = "OutputPowerUnfiltered"
+unit = "power"
+signed = true
+
+[[setting]]
+id = 0
+name = "Flags0"
+unit = "flags"
+flags_base = 0
+
+[[setting]]
+id = 1
+name = "Flags1"
+unit = "flags"
+flags_base = 16
+
+[[setting]]
+id = 2
+name = "UBatAbsorption"
+unit = "voltage"
+
+[[setting]]
+id = 3
+name = "UBatFloat"
+unit = "voltage"
+
+[[setting]]
+id = 4
+name = "IBatBulk"
+unit = "current"
+
+[[setting]]
+id = 5
+name = "UInvSetpoint"
+unit = "voltage"
+
+[[setting]]
+id = 6
+name = "IMainsLimit (AC1)"
+unit = "current"
+
+[[setting]]
+id = 7
+name = "Repeated Absorption Time"
+unit = "time"
+
+[[setting]]
+id = 8
+name = "Repeated Absorption Interval"
+unit = "time"
+
+[[setting]]
+id = 9
+name = "Maximum Absorption duration"
+unit = "time"
+
+[[setting]]
+id = 10
+name = "Charge characteristic"
+unit = "choice"
+
+[[setting]]
+id = 11
+name = "UBatLowLimit for Inverter"
+unit = "voltage"
+
+[[setting]]
+id = 12
+name = "UBatLow hysteresis for Inverter"
+unit = "voltage"
+
+[[setting]]
+id = 13
+name = "Number of slaves connected"
+unit = "count"
+
+[[setting]]
+id = 14
+name = "Special three phase setting"
+unit = "choice"
+choices = ["3 phase", "Split phase 180", "2 leg 3 phase 120"]
+
+[[setting]]
+id = 15
+name = "vsUsage"
+unit = "choice"
+choices = ["Not used", "Use VS to control Relay", "Use VS to ignore AC input"]
+
+[[setting]]
+id = 16
+name = "vsonIInvHigh"
+unit = "current"
+
+[[setting]]
+id = 17
+name = "vsonUBatHigh"
+unit = "voltage"
+
+[[setting]]
+id = 18
+name = "vsonUBatLow"
+unit = "voltage"
+
+[[setting]]
+id = 19
+name = "vstonIInvHigh"
+unit = "time"
+
+[[setting]]
+id = 20
+name = "vstonUBatHigh"
+unit = "time"
+
+[[setting]]
+id = 21
+name = "vstonUBatLow"
+unit = "time"
+
+[[setting]]
+id = 22
+name = "vstonNotCharging"
+unit = "time"
+
+[[setting]]
+id = 23
+name = "vstonFanOn"
+unit = "time"
+
+[[setting]]
+id = 24
+name = "vstonTemperatureAlarm"
+unit = "time"
+
+[[setting]]
+id = 25
+name = "vstonLowBatteryAlarm"
+unit = "time"
+
+[[setting]]
+id = 26
+name = "vstonOverloadAlarm"
+unit = "time"
+
+[[setting]]
+id = 27
+name = "vstonUBatRippleAlarm"
+unit = "time"
+
+[[setting]]
+id = 28
+name = "vsoffIInvLow"
+unit = "current"
+
+[[setting]]
+id = 29
+name = "vsoffUBatHigh"
+unit = "voltage"
+
+[[setting]]
+id = 30
+name = "vsoffUBatLow"
+unit = "voltage"
+
+[[setting]]
+id = 31
+name = "vstoffIInvLow"
+unit = "time"
+
+[[setting]]
+id = 32
+name = "vstoffUBatHigh"
+unit = "time"
+
+[[setting]]
+id = 33
+name = "vstoffUBatLow"
+unit = "time"
+
+[[setting]]
+id = 34
+name = "vstoffCharging"
+unit = "time"
+
+[[setting]]
+id = 35
+name = "vstoffFanOff"
+unit = "time"
+
+[[setting]]
+id = 36
+name = "vstoffChargeBulkFinished"
+unit = "time"
+
+[[setting]]
+id = 37
+name = "vstoffNoVSOnCondition"
+unit = "time"
+
+[[setting]]
+id = 38
+name = "vstoffNoACInput"
+unit = "time"
+
+[[setting]]
+id = 39
+name = "vstoffTemperatureAlarm"
+unit = "time"
+
+[[setting]]
+id = 40
+name = "vstoffLowBatteryAlarm"
+unit = "time"
+
+[[setting]]
+id = 41
+name = "vstoffOverloadAlarm"
+unit = "time"
+
+[[setting]]
+id = 42
+name = "vstoffUBatRippleAlarm"
+unit = "time"
+
+[[setting]]
+id = 43
+name = "vsMinimumOnTime"
+detail = "Will not influence Off conditions with time set to 0"
+unit = "time"
+
+[[setting]]
+id = 44
+name = "Lowest acceptable UMains"
+unit = "voltage"
+
+[[setting]]
+id = 45
+name = "Hysteresis for lowest acceptable UMains"
+unit = "voltage"
+
+[[setting]]
+id = 46
+name = "Highest acceptable UMains"
+unit = "voltage"
+
+[[setting]]
+id = 47
+name = "Hysteresis for highest acceptable UMains"
+unit = "voltage"
+
+[[setting]]
+id = 48
+name = "Assist current boost factor"
+unit = "factor"
+
+[[setting]]
+id = 49
+name = "IMainsLimit (AC2)"
+unit = "current"
+
+[[setting]]
+id = 50
+name = "Low current limit for switching to AES"
+unit = "current"
+active_after_reset = true
+
+[[setting]]
+id = 51
+name = "Hysteresis on AES current limit"
+detail = "Leave AES when current is above setting 50 plus 51"
+unit = "current"
+active_after_reset = true
+
+[[setting]]
+id = 52
+name = "vs2onILoadHigh level"
+unit = "current"
+
+[[setting]]
+id = 53
+name = "vs2onILoadHigh time"
+unit = "time"
+
+[[setting]]
+id = 54
+name = "vs2onUBatLow level"
+unit = "voltage"
+
+[[setting]]
+id = 55
+name = "vs2onUBatLow time"
+unit = "time"
+
+[[setting]]
+id = 56
+name = "vs2offILoadLow level"
+unit = "current"
+
+[[setting]]
+id = 57
+name = "vs2offILoadLow time"
+unit = "time"
+
+[[setting]]
+id = 58
+name = "vs2offUBatHigh level"
+detail = "If the high byte is 0, low byte 0 means when bulk finished and 1 means when absorption finished"
+unit = "voltage"
+
+[[setting]]
+id = 59
+name = "vs2offUBatHigh time"
+unit = "time"
+
+[[setting]]
+id = 60
+name = "Flags2"
+unit = "flags"
+flags_base = 32
+
+[[setting]]
+id = 61
+name = "Flags3"
+unit = "flags"
+flags_base = 48
+
+[[setting]]
+id = 62
+name = "vsInverterPeriodTime"
+unit = "period"
+
+[[setting]]
+id = 63
+name = "UBat low pre-alarm offset"
+detail = "Added to UBatLowLimit plus UBatLowHysteresis; stored with 0x8000 added"
+unit = "voltage"
+raw_bias = 32768
+
+[[setting]]
+id = 64
+name = "Battery capacity"
+unit = "capacity"
+
+[[setting]]
+id = 65
+name = "Charge percentage at absorption"
+detail = "Battery state is set to this when the charge state changes from bulk to absorption"
+unit = "percent"
+
+[[flag]]
+bit = 0
+name = "MultiPhaseSystem"
+status = "promoted"
+
+[[flag]]
+bit = 1
+name = "MultiPhaseLeader"
+status = "promoted"
+
+[[flag]]
+bit = 2
+name = "60Hz"
+status = "promoted"
+
+[[flag]]
+bit = 3
+name = "Disable Wave Check"
+detail = "Fast input voltage detection. Flag 7 must hold the inverted value"
+status = "promoted"
+inverse_of = 7
+
+[[flag]]
+bit = 4
+name = "DoNotStopAfter10HrBulk"
+status = "promoted"
+
+[[flag]]
+bit = 5
+name = "AssistEnabled"
+status = "promoted"
+
+[[flag]]
+bit = 6
+name = "DisableCharge"
+status = "promoted"
+
+[[flag]]
+bit = 7
+name = "Inverse of Disable Wave Check"
+detail = "Must have the inverted value of flag 3"
+status = "promoted"
+inverse_of = 3
+
+[[flag]]
+bit = 8
+name = "DisableAES"
+status = "promoted"
+
+[[flag]]
+bit = 9
+name = "Not promoted option"
+status = "not_promoted"
+
+[[flag]]
+bit = 10
+name = "Not promoted option"
+status = "not_promoted"
+
+[[flag]]
+bit = 11
+name = "EnableReducedFloat"
+status = "promoted"
+
+[[flag]]
+bit = 12
+name = "Not promoted option"
+status = "not_promoted"
+
+[[flag]]
+bit = 13
+name = "Disable ground relay"
+status = "promoted"
+
+[[flag]]
+bit = 14
+name = "Weak AC input"
+status = "promoted"
+
+[[flag]]
+bit = 15
+name = "Remote overrules AC2"
+status = "promoted"
+
+[[flag]]
+bit = 16
+name = "vsonBulkProtection"
+status = "promoted"
+
+[[flag]]
+bit = 17
+name = "vsonTemperaturePreAlarm"
+status = "promoted"
+
+[[flag]]
+bit = 18
+name = "vsonLowBatteryPreAlarm"
+status = "promoted"
+
+[[flag]]
+bit = 19
+name = "vsonOverloadPreAlarm"
+status = "promoted"
+
+[[flag]]
+bit = 20
+name = "vsonUBatRipplePreAlarm"
+status = "promoted"
+
+[[flag]]
+bit = 21
+name = "vsoffTemperaturePreAlarm"
+status = "promoted"
+
+[[flag]]
+bit = 22
+name = "vsoffLowBatteryPreAlarm"
+status = "promoted"
+
+[[flag]]
+bit = 23
+name = "vsoffOverloadPreAlarm"
+status = "promoted"
+
+[[flag]]
+bit = 24
+name = "vsoffUBatRipplePreAlarm"
+status = "promoted"
+
+[[flag]]
+bit = 25
+name = "vsonWhenGeneralFailure"
+status = "promoted"
+
+[[flag]]
+bit = 26
+name = "vsInvert"
+detail = "When a VS on condition is met the relay is deactivated, or the AC input is not ignored"
+status = "promoted"
+
+[[flag]]
+bit = 27
+name = "Accept wide input frequency"
+status = "promoted"
+
+[[flag]]
+bit = 28
+name = "Dynamic current limiter"
+status = "promoted"
+
+[[flag]]
+bit = 29
+name = "Use tubular plate traction battery curve"
+status = "promoted"
+
+[[flag]]
+bit = 30
+name = "Remote overrules AC1"
+status = "promoted"
+
+[[flag]]
+bit = 31
+name = "Use Low Power Shutdown in AES instead of modified sinewave"
+status = "promoted"
+
+[[flag]]
+bit = 32
+name = "vs2offWhenAC1Available"
+status = "promoted"
+
+[[flag]]
+bit = 33
+name = "vs2Invert"
+status = "promoted"
+
+[[flag]]
+bit = 34
+name = "vsSetInverterPeriodTime"
+status = "promoted"
+
+[unused_flags]
+first = 35
+last = 63
