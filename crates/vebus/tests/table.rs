@@ -1,4 +1,4 @@
-use vebus::table::{FlagStatus, table};
+use vebus::table::{FlagStatus, SettingSection, table};
 
 #[test]
 fn every_setting_id_from_the_document_is_present() {
@@ -73,6 +73,21 @@ fn flag_bits_map_to_their_flag_settings() {
     assert_eq!(t.flag_setting(63).unwrap().id, 61);
     assert_eq!(t.setting(1).unwrap().flag_bit(15), Some(31));
     assert_eq!(t.setting(2).unwrap().flag_bit(0), None);
+}
+
+#[test]
+fn settings_fall_in_the_sections_of_7_3_13() {
+    let t = table();
+    let ids = |section: SettingSection| -> Vec<u16> {
+        t.settings.iter().filter(|s| s.section() == section).map(|s| s.id).collect()
+    };
+    assert_eq!(ids(SettingSection::Flags), vec![0, 1, 60, 61]);
+    let mut vs: Vec<u16> = (15..=43).chain(52..=59).collect();
+    vs.push(62);
+    assert_eq!(ids(SettingSection::VirtualSwitch), vs);
+    let mut plain: Vec<u16> = (2..=14).chain(44..=51).collect();
+    plain.extend([63, 64, 65]);
+    assert_eq!(ids(SettingSection::Settings), plain);
 }
 
 #[test]

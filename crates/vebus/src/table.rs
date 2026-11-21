@@ -79,6 +79,34 @@ pub struct Table {
 
 pub const FLAG_BITS_PER_SETTING: u8 = 16;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SettingSection {
+    Settings,
+    Flags,
+    VirtualSwitch,
+}
+
+impl SettingSection {
+    pub const ALL: [SettingSection; 3] =
+        [SettingSection::Settings, SettingSection::Flags, SettingSection::VirtualSwitch];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            SettingSection::Settings => "settings",
+            SettingSection::Flags => "flags",
+            SettingSection::VirtualSwitch => "virtual switch",
+        }
+    }
+
+    pub fn number(self) -> &'static str {
+        match self {
+            SettingSection::Settings => "7.3.13.2",
+            SettingSection::Flags => "7.3.13.3",
+            SettingSection::VirtualSwitch => "7.3.13.4",
+        }
+    }
+}
+
 pub fn table() -> &'static Table {
     static TABLE: OnceLock<Table> = OnceLock::new();
     TABLE.get_or_init(|| Table::parse(TABLE_TOML).expect("bundled data/vebus.toml is valid"))
@@ -129,6 +157,14 @@ impl Table {
 impl SettingDef {
     pub fn is_flags(&self) -> bool {
         self.flags_base.is_some()
+    }
+
+    pub fn section(&self) -> SettingSection {
+        match self.id {
+            _ if self.is_flags() => SettingSection::Flags,
+            15..=43 | 52..=59 | 62 => SettingSection::VirtualSwitch,
+            _ => SettingSection::Settings,
+        }
     }
 
     pub fn flag_bit(&self, bit_in_word: u8) -> Option<u8> {
