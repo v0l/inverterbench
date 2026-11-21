@@ -187,9 +187,7 @@ fn after_a_write_the_selection_stays_and_shows_the_new_value() {
     enter_edit(&mut h, 2, "28.4");
     click(&mut h, "review change");
     click(&mut h, "write");
-    wait_for(&mut h, "the write", |a| {
-        a.edit.log.iter().any(|(ok, _)| *ok) && a.edit.waiting == 0
-    });
+    wait_for(&mut h, "the write", |a| a.edit.log.iter().any(|(ok, _)| *ok) && a.edit.waiting == 0);
     h.run_steps(5);
     assert_eq!(h.state().edit.setting, Some(2));
     let shown = text(&h);
