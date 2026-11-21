@@ -7,7 +7,10 @@ Victron VE.Bus (Multi, Quattro, MultiPlus) over an MK2 or MK3 interface, the job
 
 - `crates/vebus`: the MK2/MK3 protocol library. Framing, read commands, the setting and RAM variable
   tables from the Victron document, a serial link and a simulator link. See [docs/vebus.md](docs/vebus.md).
-- The egui_bench app comes later and builds on this crate.
+- `crates/app` (package `inverter-config`): the egui_bench app. Connect to the simulator or a serial
+  MK2/MK3, see each device's firmware, state, LEDs and live values, and every setting and flag in a
+  read-only table. "save settings" writes a snapshot ([docs/snapshot.md](docs/snapshot.md)) and
+  "open snapshot" shows one without a device. This slice never writes to a device.
 
 Not a monitoring dashboard or a cloud service. No firmware flashing.
 
@@ -23,6 +26,8 @@ document says can damage the device.
 
 ```
 cargo test --workspace
+cargo run -p inverter-config
+cargo run -p inverter-config -- --sim --tab device
 cargo run -p vebus --example probe -- --sim
 cargo run -p vebus --example probe -- --port /dev/ttyUSB0
 ```
