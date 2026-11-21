@@ -386,16 +386,14 @@ impl<L: Link> Mk2<L> {
         let current = self.read_setting(id)?;
         let plan = WritePlan::setting(table(), id, value, current.raw, Some(&current.info))?;
         let target = plan.target();
-        let saved = self
+        let in_snapshot = self
             .snapshot
             .as_ref()
             .ok_or(WriteError::NoSnapshot)?
             .settings
-            .get(&(address, id))
-            .copied()
-            .ok_or(WriteError::NotRead(target))?;
-        if saved != current.raw {
-            return Err(WriteError::StaleValue { target, expected: saved, found: current.raw });
+            .contains_key(&(address, id));
+        if !in_snapshot {
+            return Err(WriteError::NotRead(target));
         }
         self.check_state()?;
         self.apply(address, plan.with_previous(current.raw))

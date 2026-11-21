@@ -281,7 +281,6 @@ pub enum WriteError {
     NoSnapshot,
     SnapshotUnusable(String),
     DeviceNotReady(crate::command::DeviceState),
-    StaleValue { target: Target, expected: u16, found: u16 },
     WrongTarget,
     Link(crate::client::Error),
     Failed(Box<WriteFailure>),
@@ -358,9 +357,6 @@ impl std::fmt::Display for WriteError {
             WriteError::SnapshotUnusable(why) => write!(f, "refused: snapshot unusable, {why}"),
             WriteError::DeviceNotReady(s) => {
                 write!(f, "refused: the device is in state {}", s.describe())
-            }
-            WriteError::StaleValue { target, expected, found } => {
-                write!(f, "refused: {target} changed from {expected} to {found} since it was read")
             }
             WriteError::WrongTarget => write!(f, "refused: plan and command do not match"),
             WriteError::Link(e) => write!(f, "{e}"),

@@ -89,11 +89,18 @@ fn unknown_firmware_is_refused() {
 }
 
 #[test]
-fn a_setting_changed_since_the_snapshot_is_refused() {
-    let mut mk2 = ready(sim(), "stale");
+fn a_setting_missing_from_the_snapshot_is_refused() {
+    let mut mk2 = ready(sim(), "missing");
+    let e = mk2.write_setting(3, 2800).unwrap_err();
+    assert!(matches!(e, WriteError::NotRead(_)), "{e}");
+    assert!(mk2.link().write_attempts().is_empty());
+}
+
+#[test]
+fn a_setting_can_be_written_twice() {
+    let mut mk2 = ready(sim(), "twice");
     mk2.write_setting(2, 2840).unwrap();
-    let e = mk2.write_setting(2, 2850).unwrap_err();
-    assert!(matches!(e, WriteError::StaleValue { .. }), "{e}");
+    assert_eq!(mk2.write_setting(2, 2850).unwrap().previous, 2840);
 }
 
 #[test]
