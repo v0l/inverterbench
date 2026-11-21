@@ -6,6 +6,33 @@ use crate::table::{FLAG_BITS_PER_SETTING, FlagStatus, Table};
 #[derive(Debug)]
 pub struct Unlocked {
     _sealed: (),
+    target: Target,
+}
+
+#[derive(Debug)]
+pub struct SessionProof {
+    address: u8,
+    target: Target,
+}
+
+impl SessionProof {
+    pub(crate) fn issue(address: u8, target: Target) -> SessionProof {
+        SessionProof { address, target }
+    }
+
+    pub fn address(&self) -> u8 {
+        self.address
+    }
+
+    pub fn target(&self) -> Target {
+        self.target
+    }
+}
+
+impl Unlocked {
+    pub fn for_session(proof: &SessionProof) -> Unlocked {
+        Unlocked { _sealed: (), target: proof.target }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,6 +167,15 @@ impl WritePlan {
         Ok(WritePlan { target: Target::RamVar(id), value, previous: None })
     }
 
+    pub(crate) fn restoring(&self, previous: u16) -> WritePlan {
+        WritePlan { target: self.target, value: previous, previous: Some(self.value) }
+    }
+
+    pub(crate) fn with_previous(mut self, previous: u16) -> WritePlan {
+        self.previous = Some(previous);
+        self
+    }
+
     fn frames(&self) -> [Frame; 2] {
         match self.target {
             Target::Setting(id) => write_setting_frames(id, self.value),
@@ -188,12 +224,161 @@ fn check_flags(
     Ok(())
 }
 
-pub fn write_setting(_unlocked: &Unlocked, plan: &WritePlan) -> Option<[Frame; 2]> {
-    matches!(plan.target, Target::Setting(_)).then(|| plan.frames())
+pub fn write_setting(unlocked: &Unlocked, plan: &WritePlan) -> Option<[Frame; 2]> {
+    (matches!(plan.target, Target::Setting(_)) && unlocked.target == plan.target)
+        .then(|| plan.frames())
 }
 
-pub fn write_ram_var(_unlocked: &Unlocked, plan: &WritePlan) -> Option<[Frame; 2]> {
-    matches!(plan.target, Target::RamVar(_)).then(|| plan.frames())
+pub fn write_ram_var(unlocked: &Unlocked, plan: &WritePlan) -> Option<[Frame; 2]> {
+    (matches!(plan.target, Target::RamVar(_)) && unlocked.target == plan.target)
+        .then(|| plan.frames())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapshotReceipt {
+    pub path: std::path::PathBuf,
+    pub settings: std::collections::BTreeMap<(u8, u16), u16>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Written {
+    pub target: Target,
+    pub previous: u16,
+    pub read_back: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FailureCause {
+    NoAcknowledge(String),
+    Rejected(u8),
+    Mismatch,
+    ReadBackFailed(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Restore {
+    NotNeeded,
+    Restored,
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WriteFailure {
+    pub target: Target,
+    pub wanted: u16,
+    pub previous: u16,
+    pub found: Option<u16>,
+    pub cause: FailureCause,
+    pub restore: Restore,
+}
+
+#[derive(Debug)]
+pub enum WriteError {
+    Refused(Refusal),
+    NotIdentified,
+    UnknownFirmware(u32),
+    NotRead(Target),
+    NoSnapshot,
+    SnapshotUnusable(String),
+    DeviceNotReady(crate::command::DeviceState),
+    StaleValue { target: Target, expected: u16, found: u16 },
+    WrongTarget,
+    Link(crate::client::Error),
+    Failed(Box<WriteFailure>),
+}
+
+impl From<Refusal> for WriteError {
+    fn from(r: Refusal) -> Self {
+        WriteError::Refused(r)
+    }
+}
+
+impl From<crate::client::Error> for WriteError {
+    fn from(e: crate::client::Error) -> Self {
+        WriteError::Link(e)
+    }
+}
+
+impl std::fmt::Display for Target {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Target::Setting(id) => write!(f, "setting {id}"),
+            Target::RamVar(id) => write!(f, "RAM variable {id}"),
+        }
+    }
+}
+
+impl std::fmt::Display for FailureCause {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FailureCause::NoAcknowledge(e) => write!(f, "the device did not acknowledge ({e})"),
+            FailureCause::Rejected(code) => {
+                write!(f, "the device rejected the write (0x{code:02X})")
+            }
+            FailureCause::Mismatch => write!(f, "the value read back differs"),
+            FailureCause::ReadBackFailed(e) => write!(f, "the value could not be read back ({e})"),
+        }
+    }
+}
+
+impl std::fmt::Display for WriteFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let found = match self.found {
+            Some(found) => format!(", read back {found} after writing {}", self.wanted),
+            None => String::new(),
+        };
+        let restore = match &self.restore {
+            Restore::NotNeeded => format!("the device still holds {}", self.previous),
+            Restore::Restored => {
+                format!("the previous value {} was written back and verified", self.previous)
+            }
+            Restore::Failed(e) => {
+                format!(
+                    "restoring the previous value {} failed ({e}), check the device",
+                    self.previous
+                )
+            }
+        };
+        write!(f, "{} write failed: {}{found}; {restore}", self.target, self.cause)
+    }
+}
+
+impl std::fmt::Display for WriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WriteError::Refused(r) => write!(f, "refused: {r}"),
+            WriteError::NotIdentified => write!(f, "refused: the device has not been identified"),
+            WriteError::UnknownFirmware(v) => {
+                write!(f, "refused: device firmware {v} is not a known VE.Bus family")
+            }
+            WriteError::NotRead(t) => write!(f, "refused: {t} has not been read in this session"),
+            WriteError::NoSnapshot => {
+                write!(f, "refused: no snapshot of the current settings has been saved")
+            }
+            WriteError::SnapshotUnusable(why) => write!(f, "refused: snapshot unusable, {why}"),
+            WriteError::DeviceNotReady(s) => {
+                write!(f, "refused: the device is in state {}", s.describe())
+            }
+            WriteError::StaleValue { target, expected, found } => {
+                write!(f, "refused: {target} changed from {expected} to {found} since it was read")
+            }
+            WriteError::WrongTarget => write!(f, "refused: plan and command do not match"),
+            WriteError::Link(e) => write!(f, "{e}"),
+            WriteError::Failed(failure) => write!(f, "{failure}"),
+        }
+    }
+}
+
+impl std::error::Error for WriteError {}
+
+pub const KNOWN_FIRMWARE_FAMILIES: [u32; 4] = [19, 20, 26, 27];
+
+pub fn firmware_known(version: u32) -> bool {
+    KNOWN_FIRMWARE_FAMILIES.contains(&(version / 100_000))
+}
+
+pub fn state_allows_write(state: crate::command::DeviceState) -> bool {
+    matches!(state.state, 2 | 4..=9)
 }
 
 #[cfg(test)]

@@ -12,4 +12,4 @@ pub mod write;
 pub use client::{Error, Mk2, SettingReading};
 pub use frame::{BAUD_RATE, Decoder, Frame, FrameTooLong, checksum, decode_all};
 pub use link::Link;
-pub use sim::{ReplayLink, SimMulti};
+pub use sim::{Misbehaviour, ReplayLink, SimMulti};

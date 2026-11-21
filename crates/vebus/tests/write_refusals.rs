@@ -176,14 +176,16 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
     );
     assert_eq!(
         src.matches("_sealed").count(),
-        1,
-        "only the struct definition may name the sealed field"
+        2,
+        "only the struct definition and Unlocked::for_session may name the sealed field"
     );
     assert_eq!(
-        src.matches("Unlocked {").count(),
+        src.matches("Unlocked { _sealed").count(),
         1,
-        "only the struct definition may build an Unlocked"
+        "only the struct definition and Unlocked::for_session may build an Unlocked"
     );
+    assert_eq!(src.matches("Unlocked::for_session(&").count(), 1, "one caller of for_session");
+    assert_eq!(src.matches("SessionProof::issue(").count(), 1, "one place issues a proof");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = std::fs::read_dir(dir).unwrap().count();
     assert_eq!(files, 11, "a new source file must be added to this check");
