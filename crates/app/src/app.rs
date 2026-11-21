@@ -72,7 +72,9 @@ pub struct App {
     pub filter: String,
     pub notice: Option<(bool, String)>,
     pub snapshot_dir: PathBuf,
-    connection: Option<Connection>,
+    #[cfg(feature = "writes")]
+    pub edit: crate::edit::EditState,
+    pub(crate) connection: Option<Connection>,
     browser: Option<(Picking, Browser)>,
     wants_connect: bool,
 }
@@ -97,6 +99,8 @@ impl App {
             snapshot_dir: dirs::document_dir()
                 .or_else(dirs::home_dir)
                 .unwrap_or_else(|| PathBuf::from(".")),
+            #[cfg(feature = "writes")]
+            edit: crate::edit::EditState::new(),
             connection: None,
             browser: None,
             wants_connect: false,
@@ -115,12 +119,27 @@ impl App {
     pub fn connect(&mut self, ctx: &egui::Context) {
         self.disconnect();
         let ctx = ctx.clone();
-        self.connection = Some(Connection::open(self.pick.clone(), move || ctx.request_repaint()));
+        #[cfg(feature = "writes")]
+        {
+            self.edit.reset();
+            self.connection = Some(Connection::open_writable(
+                self.pick.clone(),
+                self.edit.allow_real,
+                move || ctx.request_repaint(),
+            ));
+        }
+        #[cfg(not(feature = "writes"))]
+        {
+            self.connection =
+                Some(Connection::open(self.pick.clone(), move || ctx.request_repaint()));
+        }
         self.state = State::Connecting;
     }
 
     pub fn disconnect(&mut self) {
         self.connection = None;
+        #[cfg(feature = "writes")]
+        self.edit.reset();
         self.devices.clear();
         self.selected = 0;
         self.state = State::Idle;
@@ -207,6 +226,8 @@ impl App {
     }
 
     fn apply(&mut self, event: Event) {
+        #[cfg(feature = "writes")]
+        self.edit_apply(&event);
         match event {
             Event::Connected { mk2_firmware, devices } => {
                 self.state = State::Connected { mk2_firmware };
@@ -243,6 +264,8 @@ impl App {
                 self.connection = None;
                 self.state = State::Failed(text);
             }
+            #[cfg(feature = "writes")]
+            Event::SettingRead { .. } | Event::WriteDone { .. } | Event::SnapshotRefused(_) => {}
         }
     }
 
@@ -308,6 +331,8 @@ impl App {
             });
         });
         self.browser_modal(&ctx);
+        #[cfg(feature = "writes")]
+        self.confirm_modal(&ctx);
         if let Some((ok, text)) = self.notice.clone() {
             let tone = if ok { Tone::Ok } else { Tone::Fault };
             if toast(&ctx, "notice", &text, tone) {
@@ -371,6 +396,20 @@ impl App {
         let ctx = ui.ctx().clone();
         section(ui, "link", "the interface to the VE.Bus", |ui| {
             let mut options = vec![(Source::Simulator, "simulator, appendix 2 Multi".to_string())];
+            #[cfg(feature = "writes")]
+            {
+                use vebus::Misbehaviour;
+                for how in [
+                    Misbehaviour::DropWrite,
+                    Misbehaviour::WrongReadBack,
+                    Misbehaviour::SilentMidWrite,
+                ] {
+                    options.push((
+                        Source::SimulatorFaulty(how),
+                        format!("simulator that {}", worker::faulty_label(how)),
+                    ));
+                }
+            }
             options.extend(self.ports.iter().map(|p| (Source::Port(p.clone()), p.clone())));
             row(ui, "link", |ui| {
                 choice(ui, "link", &mut self.pick, options);
@@ -393,7 +432,14 @@ impl App {
             });
             let (ok, text) = self.status_line();
             status(ui, ok, &text);
+            #[cfg(not(feature = "writes"))]
             note(ui, "Only read commands are sent. Nothing is written to the device.", LEGEND);
+            #[cfg(feature = "writes")]
+            note(
+                ui,
+                "Reading sends only read commands. Writing is possible only in edit mode on the settings tab, and only on the simulator unless INVERTER_CONFIG_ALLOW_REAL_WRITES=1 is set.",
+                LEGEND,
+            );
         });
         section(ui, "snapshot", "settings saved to a file", |ui| {
             note(
@@ -445,7 +491,10 @@ impl App {
     }
 
     fn settings_view(&mut self, ui: &mut Ui) {
+        #[cfg(not(feature = "writes"))]
         note(ui, "Read only: these settings are shown, never written to the device.", WARN);
+        #[cfg(feature = "writes")]
+        self.edit_panel(ui);
         let wide = ui.available_width() >= NARROW;
         let can_reload = self.connection.is_some() && !self.devices.is_empty();
         let can_save = !self.settings().is_empty();

@@ -9,6 +9,7 @@ license.workspace = true
 [features]
 default = ["serial"]
 serial = ["vebus/serial"]
+writes = []
 
 [dependencies]
 dirs = "6"
