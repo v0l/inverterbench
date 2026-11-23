@@ -181,6 +181,24 @@ fn a_dropped_write_shows_an_error() {
 }
 
 #[test]
+fn after_a_write_the_selection_stays_and_shows_the_new_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = connected(app_in(dir.path(), Source::Simulator));
+    enter_edit(&mut h, 2, "28.4");
+    click(&mut h, "review change");
+    click(&mut h, "write");
+    wait_for(&mut h, "the write", |a| a.edit.log.iter().any(|(ok, _)| *ok) && a.edit.waiting == 0);
+    h.run_steps(5);
+    assert_eq!(h.state().edit.setting, Some(2));
+    let shown = text(&h);
+    assert!(shown.contains("2 UBatAbsorption"), "{shown}");
+    assert!(shown.contains("28.40 V"), "{shown}");
+    assert!(!shown.contains("already has this value"), "{shown}");
+    assert!(!shown.contains("outside"), "{shown}");
+    assert!(h.state().edit.log.iter().all(|(ok, _)| *ok));
+}
+
+#[test]
 fn not_promoted_and_unused_bits_are_disabled_with_the_reason() {
     use inverter_config::edit::{FlagControl, flag_control};
     let dir = tempfile::tempdir().unwrap();
