@@ -1,0 +1,2004 @@
+source_text = "VE.Direct Protocol 3.34, Table I and the detailed field description"
+source_mppt = "VE.Direct Protocol, BlueSolar and SmartSolar MPPT chargers, Rev 18, section 1.1"
+source_bmv = "BMV700 Series Hex protocol, Rev 7, Get and Set items"
+
+[[field]]
+label = "PID"
+name = "product id"
+kind = "identity"
+products = ["bmv", "mppt", "inverter", "charger", "dcdc"]
+
+[[field]]
+label = "FW"
+name = "firmware"
+kind = "identity"
+products = ["bmv", "mppt", "inverter"]
+
+[[field]]
+label = "FWE"
+name = "firmware"
+kind = "identity"
+products = ["charger", "dcdc"]
+
+[[field]]
+label = "SER#"
+name = "serial number"
+kind = "identity"
+products = ["mppt", "inverter", "charger", "dcdc"]
+
+[[field]]
+label = "BMV"
+name = "model description"
+kind = "identity"
+products = ["bmv"]
+
+[[field]]
+label = "V"
+name = "battery"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["bmv", "mppt", "inverter", "charger", "dcdc"]
+
+[[field]]
+label = "V2"
+name = "battery 2"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["charger"]
+
+[[field]]
+label = "V3"
+name = "battery 3"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["charger"]
+
+[[field]]
+label = "VS"
+name = "starter battery"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["bmv"]
+
+[[field]]
+label = "VM"
+name = "mid point"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["bmv"]
+
+[[field]]
+label = "DM"
+name = "mid point deviation"
+unit = "%"
+scale = 0.1
+products = ["bmv"]
+
+[[field]]
+label = "VPV"
+name = "panel voltage"
+unit = "V"
+scale = 0.001
+decimals = 2
+primary = ["mppt"]
+products = ["mppt"]
+
+[[field]]
+label = "PPV"
+name = "panel power"
+unit = "W"
+primary = ["mppt"]
+products = ["mppt"]
+
+[[field]]
+label = "I"
+name = "battery current"
+unit = "A"
+scale = 0.001
+decimals = 2
+products = ["bmv", "mppt", "charger", "dcdc"]
+
+[[field]]
+label = "I2"
+name = "battery 2 current"
+unit = "A"
+scale = 0.001
+decimals = 2
+products = ["charger"]
+
+[[field]]
+label = "I3"
+name = "battery 3 current"
+unit = "A"
+scale = 0.001
+decimals = 2
+products = ["charger"]
+
+[[field]]
+label = "IL"
+name = "load current"
+unit = "A"
+scale = 0.001
+decimals = 2
+products = ["mppt"]
+
+[[field]]
+label = "LOAD"
+name = "load"
+kind = "on_off"
+products = ["mppt"]
+
+[[field]]
+label = "T"
+name = "battery temperature"
+unit = "°C"
+products = ["bmv"]
+
+[[field]]
+label = "P"
+name = "power"
+unit = "W"
+products = ["bmv", "dcdc"]
+
+[[field]]
+label = "CE"
+name = "consumed"
+unit = "Ah"
+scale = 0.001
+decimals = 1
+products = ["bmv"]
+
+[[field]]
+label = "SOC"
+name = "state of charge"
+unit = "%"
+scale = 0.1
+primary = ["bmv"]
+products = ["bmv"]
+
+[[field]]
+label = "TTG"
+name = "time to go"
+unit = "min"
+products = ["bmv"]
+choices = { "-1" = "infinite" }
+
+[[field]]
+label = "Alarm"
+name = "alarm"
+kind = "on_off"
+alarm = true
+products = ["bmv"]
+
+[[field]]
+label = "Relay"
+name = "relay"
+kind = "on_off"
+products = ["bmv", "mppt", "inverter", "charger"]
+
+[[field]]
+label = "AR"
+name = "alarm reason"
+kind = "bits"
+products = ["bmv", "inverter"]
+choices = { "1" = "low voltage", "2" = "high voltage", "4" = "low SOC", "8" = "low starter voltage", "16" = "high starter voltage", "32" = "low temperature", "64" = "high temperature", "128" = "mid voltage", "256" = "overload", "512" = "DC ripple", "1024" = "low V AC out", "2048" = "high V AC out", "4096" = "short circuit", "8192" = "BMS lockout" }
+
+[[field]]
+label = "WARN"
+name = "warning reason"
+kind = "bits"
+products = ["inverter"]
+choices = { "1" = "low voltage", "2" = "high voltage", "32" = "low temperature", "64" = "high temperature", "256" = "overload", "512" = "DC ripple", "1024" = "low V AC out", "2048" = "high V AC out" }
+
+[[field]]
+label = "OR"
+name = "off reason"
+kind = "bits"
+products = ["mppt", "inverter", "dcdc"]
+choices = { "1" = "no input power", "2" = "switched off (power switch)", "4" = "switched off (device mode register)", "8" = "remote input", "16" = "protection active", "32" = "paygo", "64" = "BMS", "128" = "engine shutdown detection", "256" = "analysing input voltage" }
+
+[[field]]
+label = "CAP_BLE"
+name = "Bluetooth capabilities"
+kind = "bits"
+products = ["inverter"]
+choices = { "1" = "BLE supports switching off", "2" = "BLE switching off is permanent" }
+
+[[field]]
+label = "H1"
+name = "deepest discharge"
+unit = "Ah"
+scale = 0.001
+decimals = 1
+products = ["bmv"]
+
+[[field]]
+label = "H2"
+name = "last discharge"
+unit = "Ah"
+scale = 0.001
+decimals = 1
+products = ["bmv"]
+
+[[field]]
+label = "H3"
+name = "average discharge"
+unit = "Ah"
+scale = 0.001
+decimals = 1
+products = ["bmv"]
+
+[[field]]
+label = "H4"
+name = "charge cycles"
+products = ["bmv"]
+
+[[field]]
+label = "H5"
+name = "full discharges"
+products = ["bmv"]
+
+[[field]]
+label = "H6"
+name = "cumulative Ah drawn"
+unit = "Ah"
+scale = 0.001
+decimals = 1
+products = ["bmv"]
+
+[[field]]
+label = "H7"
+name = "minimum battery voltage"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["bmv"]
+
+[[field]]
+label = "H8"
+name = "maximum battery voltage"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["bmv"]
+
+[[field]]
+label = "H9"
+name = "since full charge"
+unit = "s"
+products = ["bmv"]
+
+[[field]]
+label = "H10"
+name = "automatic synchronisations"
+products = ["bmv"]
+
+[[field]]
+label = "H11"
+name = "low voltage alarms"
+products = ["bmv"]
+
+[[field]]
+label = "H12"
+name = "high voltage alarms"
+products = ["bmv"]
+
+[[field]]
+label = "H13"
+name = "low auxiliary voltage alarms"
+products = ["bmv"]
+
+[[field]]
+label = "H14"
+name = "high auxiliary voltage alarms"
+products = ["bmv"]
+
+[[field]]
+label = "H15"
+name = "minimum auxiliary voltage"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["bmv"]
+
+[[field]]
+label = "H16"
+name = "maximum auxiliary voltage"
+unit = "V"
+scale = 0.001
+decimals = 2
+products = ["bmv"]
+
+[[field]]
+label = "H17"
+name = "discharged energy"
+unit = "kWh"
+scale = 0.01
+products = ["bmv"]
+
+[[field]]
+label = "H18"
+name = "charged energy"
+unit = "kWh"
+scale = 0.01
+products = ["bmv"]
+
+[[field]]
+label = "H19"
+name = "yield total"
+unit = "kWh"
+scale = 0.01
+products = ["mppt"]
+
+[[field]]
+label = "H20"
+name = "yield today"
+unit = "kWh"
+scale = 0.01
+primary = ["mppt"]
+products = ["mppt"]
+
+[[field]]
+label = "H21"
+name = "maximum power today"
+unit = "W"
+products = ["mppt"]
+
+[[field]]
+label = "H22"
+name = "yield yesterday"
+unit = "kWh"
+scale = 0.01
+products = ["mppt"]
+
+[[field]]
+label = "H23"
+name = "maximum power yesterday"
+unit = "W"
+products = ["mppt"]
+
+[[field]]
+label = "ERR"
+name = "error"
+kind = "choice"
+products = ["mppt", "charger", "dcdc"]
+choices = { "0" = "no error", "2" = "battery voltage too high", "17" = "charger temperature too high", "18" = "charger over current", "19" = "charger current reversed", "20" = "bulk time limit exceeded", "21" = "current sensor issue", "26" = "terminals overheated", "28" = "converter issue", "33" = "input voltage too high", "34" = "input current too high", "38" = "input shutdown, battery voltage", "39" = "input shutdown, current in off mode", "65" = "lost communication", "66" = "synchronised charging configuration issue", "67" = "BMS connection lost", "68" = "network misconfigured", "116" = "factory calibration data lost", "117" = "invalid or incompatible firmware", "119" = "user settings invalid" }
+
+[[field]]
+label = "CS"
+name = "charge state"
+kind = "choice"
+state = true
+primary = ["mppt", "charger"]
+products = ["mppt", "inverter", "charger", "dcdc"]
+choices = { "0" = "off", "1" = "low power", "2" = "fault", "3" = "bulk", "4" = "absorption", "5" = "float", "6" = "storage", "7" = "equalize (manual)", "9" = "inverting", "11" = "power supply", "245" = "starting up", "246" = "repeated absorption", "247" = "auto equalize", "248" = "BatterySafe", "252" = "external control" }
+
+[[field]]
+label = "HSDS"
+name = "day sequence number"
+products = ["mppt"]
+
+[[field]]
+label = "MODE"
+name = "device mode"
+kind = "choice"
+products = ["inverter", "charger", "dcdc"]
+choices = { "1" = "charger", "2" = "inverter", "4" = "off", "5" = "eco", "253" = "hibernate" }
+
+[[field]]
+label = "AC_OUT_V"
+name = "ac out"
+unit = "V"
+scale = 0.01
+primary = ["inverter"]
+products = ["inverter"]
+
+[[field]]
+label = "AC_OUT_I"
+name = "ac out current"
+unit = "A"
+scale = 0.1
+products = ["inverter"]
+
+[[field]]
+label = "AC_OUT_S"
+name = "ac out apparent power"
+unit = "VA"
+products = ["inverter"]
+
+[[field]]
+label = "MPPT"
+name = "tracker"
+kind = "choice"
+products = ["mppt"]
+choices = { "0" = "off", "1" = "voltage or current limited", "2" = "MPP tracker active" }
+
+[[field]]
+label = "MON"
+name = "DC monitor mode"
+kind = "choice"
+products = ["bmv"]
+choices = { "-9" = "solar charger", "-8" = "wind turbine", "-7" = "shaft generator", "-6" = "alternator", "-5" = "fuel cell", "-4" = "water generator", "-3" = "DC/DC charger", "-2" = "AC charger", "-1" = "generic source", "0" = "battery monitor", "1" = "generic load", "2" = "electric drive", "3" = "fridge", "4" = "water pump", "5" = "bilge pump", "6" = "DC system", "7" = "inverter", "8" = "water heater" }
+
+[[field]]
+label = "DC_IN_V"
+name = "dc in"
+unit = "V"
+scale = 0.01
+products = ["dcdc"]
+
+[[field]]
+label = "DC_IN_I"
+name = "dc in current"
+unit = "A"
+scale = 0.1
+products = ["dcdc"]
+
+[[field]]
+label = "DC_IN_P"
+name = "dc in power"
+unit = "W"
+products = ["dcdc"]
+
+[[mppt.group]]
+key = "product"
+title = "product information"
+
+[[mppt.group]]
+key = "control"
+title = "generic device control"
+
+[[mppt.group]]
+key = "battery"
+title = "battery settings"
+
+[[mppt.group]]
+key = "charger"
+title = "charger data"
+
+[[mppt.group]]
+key = "panel"
+title = "solar panel data"
+
+[[mppt.group]]
+key = "load"
+title = "load output"
+
+[[mppt.group]]
+key = "relay"
+title = "relay settings"
+
+[[mppt.group]]
+key = "port"
+title = "VE.Direct port functions"
+
+[[mppt.register]]
+id = 0x010A
+name = "Serial number"
+type = "string"
+group = "product"
+role = "identity"
+
+[[mppt.register]]
+id = 0x010B
+name = "Model name"
+type = "string"
+group = "product"
+role = "identity"
+
+[[mppt.register]]
+id = 0x0104
+name = "Group id"
+type = "un8"
+group = "product"
+role = "info"
+
+[[mppt.register]]
+id = 0x0140
+name = "Capabilities"
+type = "un32"
+format = "hex"
+group = "product"
+role = "info"
+
+[[mppt.register]]
+id = 0x0200
+name = "Device mode"
+type = "un8"
+group = "control"
+writable = true
+choices = { "0" = "charger off", "1" = "charger on", "4" = "charger off" }
+
+[[mppt.register]]
+id = 0x0201
+name = "Device state"
+type = "un8"
+group = "control"
+role = "data"
+choices = { "0" = "not charging", "2" = "fault", "3" = "bulk", "4" = "absorption", "5" = "float", "6" = "storage", "7" = "manual equalise", "245" = "wake up", "247" = "auto equalise", "250" = "blocked", "252" = "external control", "255" = "unavailable" }
+
+[[mppt.register]]
+id = 0x0202
+name = "Remote control used"
+type = "un32"
+format = "hex"
+group = "control"
+writable = true
+
+[[mppt.register]]
+id = 0x0207
+name = "Device off reason"
+type = "un32"
+format = "hex"
+group = "control"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDFE
+name = "Adaptive mode"
+type = "un8"
+group = "battery"
+writable = true
+choices = { "0" = "off", "1" = "on" }
+
+[[mppt.register]]
+id = 0xEDFD
+name = "Automatic equalisation mode"
+type = "un8"
+group = "battery"
+writable = true
+choices = { "0" = "off", "1" = "every day", "2" = "every other day" }
+
+[[mppt.register]]
+id = 0xEDFC
+name = "Battery bulk time limit"
+type = "un16"
+scale = 0.01
+unit = "h"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDFB
+name = "Battery absorption time limit"
+type = "un16"
+scale = 0.01
+unit = "h"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDF7
+name = "Battery absorption voltage"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDF6
+name = "Battery float voltage"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDF4
+name = "Battery equalisation voltage"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDF2
+name = "Battery temperature compensation"
+type = "sn16"
+scale = 0.01
+unit = "mV/K"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDF1
+name = "Battery type"
+type = "un8"
+group = "battery"
+writable = true
+choices = { "1" = "type 1", "2" = "type 2", "3" = "type 4, AGM deep discharge", "5" = "type 5, tubular plate 1", "6" = "type 6, tubular plate 2", "7" = "type 7, tubular plate 3", "8" = "type 8, LiFePO4", "255" = "user defined" }
+
+[[mppt.register]]
+id = 0xEDF0
+name = "Battery maximum current"
+type = "un16"
+scale = 0.1
+unit = "A"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDEF
+name = "Battery voltage"
+type = "un8"
+unit = "V"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDEA
+name = "Battery voltage setting"
+type = "un8"
+group = "battery"
+writable = true
+choices = { "0" = "auto detection", "12" = "12 V", "24" = "24 V", "36" = "36 V", "48" = "48 V" }
+
+[[mppt.register]]
+id = 0xEDE8
+name = "BMS present"
+type = "un8"
+group = "battery"
+writable = true
+choices = { "0" = "no", "1" = "yes" }
+
+[[mppt.register]]
+id = 0xEDE7
+name = "Tail current"
+type = "un16"
+scale = 0.1
+unit = "A"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDE6
+name = "Low temperature charge current"
+type = "un16"
+scale = 0.1
+unit = "A"
+group = "battery"
+writable = true
+choices = { "65535" = "use maximum" }
+
+[[mppt.register]]
+id = 0xEDE5
+name = "Auto equalise stop on voltage"
+type = "un8"
+group = "battery"
+writable = true
+choices = { "0" = "no", "1" = "yes" }
+
+[[mppt.register]]
+id = 0xEDE4
+name = "Equalisation current level"
+type = "un8"
+unit = "%"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDE3
+name = "Equalisation duration"
+type = "un16"
+scale = 0.01
+unit = "h"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xED2E
+name = "Re-bulk voltage offset"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDE0
+name = "Battery low temperature level"
+type = "sn16"
+scale = 0.01
+unit = "°C"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDCA
+name = "Voltage compensation"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "battery"
+writable = true
+
+[[mppt.register]]
+id = 0xEDEC
+name = "Battery temperature"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "charger"
+role = "data"
+choices = { "65535" = "not available" }
+
+[[mppt.register]]
+id = 0xEDDF
+name = "Charger maximum current"
+type = "un16"
+scale = 0.1
+unit = "A"
+group = "charger"
+role = "info"
+
+[[mppt.register]]
+id = 0xEDDD
+name = "System yield"
+type = "un32"
+scale = 0.01
+unit = "kWh"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDDC
+name = "User yield"
+type = "un32"
+scale = 0.01
+unit = "kWh"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDDB
+name = "Charger internal temperature"
+type = "sn16"
+scale = 0.01
+unit = "°C"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDDA
+name = "Charger error code"
+type = "un8"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDD7
+name = "Charger current"
+type = "un16"
+scale = 0.1
+unit = "A"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDD5
+name = "Charger voltage"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDD3
+name = "Yield today"
+type = "un16"
+scale = 0.01
+unit = "kWh"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDD2
+name = "Maximum power today"
+type = "un16"
+unit = "W"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDD1
+name = "Yield yesterday"
+type = "un16"
+scale = 0.01
+unit = "kWh"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDD0
+name = "Maximum power yesterday"
+type = "un16"
+unit = "W"
+group = "charger"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDCE
+name = "Voltage settings range"
+type = "un16"
+format = "hex"
+group = "charger"
+role = "info"
+
+[[mppt.register]]
+id = 0x2211
+name = "Adjustable voltage minimum"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "charger"
+role = "info"
+
+[[mppt.register]]
+id = 0x2212
+name = "Adjustable voltage maximum"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "charger"
+role = "info"
+
+[[mppt.register]]
+id = 0xEDBC
+name = "Panel power"
+type = "un32"
+scale = 0.01
+unit = "W"
+group = "panel"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDBB
+name = "Panel voltage"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "panel"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDBD
+name = "Panel current"
+type = "un16"
+scale = 0.1
+unit = "A"
+group = "panel"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDB8
+name = "Panel maximum voltage"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "panel"
+role = "info"
+
+[[mppt.register]]
+id = 0xEDB3
+name = "Tracker mode"
+type = "un8"
+group = "panel"
+role = "data"
+choices = { "0" = "off", "1" = "voltage or current limited", "2" = "MPP tracker" }
+
+[[mppt.register]]
+id = 0xEDAD
+name = "Load current"
+type = "un16"
+scale = 0.1
+unit = "A"
+group = "load"
+role = "data"
+
+[[mppt.register]]
+id = 0xEDAC
+name = "Load offset voltage"
+type = "un8"
+scale = 0.01
+unit = "V"
+group = "load"
+writable = true
+
+[[mppt.register]]
+id = 0xEDAB
+name = "Load output control"
+type = "un8"
+group = "load"
+writable = true
+choices = { "0" = "off", "1" = "automatic, batterylife", "2" = "alternative 1", "3" = "alternative 2", "4" = "on", "5" = "user defined 1", "6" = "user defined 2", "7" = "automatic energy selector" }
+
+[[mppt.register]]
+id = 0xEDA8
+name = "Load output state"
+type = "un8"
+group = "load"
+role = "data"
+choices = { "0" = "off", "1" = "on" }
+
+[[mppt.register]]
+id = 0xED9D
+name = "Load switch high level"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "load"
+writable = true
+
+[[mppt.register]]
+id = 0xED9C
+name = "Load switch low level"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "load"
+writable = true
+
+[[mppt.register]]
+id = 0xED90
+name = "Load AES timer"
+type = "un16"
+unit = "min"
+group = "load"
+writable = true
+
+[[mppt.register]]
+id = 0xEDD9
+name = "Relay operation mode"
+type = "un8"
+group = "relay"
+writable = true
+choices = { "0" = "always off", "1" = "panel voltage high", "2" = "internal temperature high", "3" = "battery voltage too low", "4" = "equalisation active", "5" = "error condition present", "6" = "internal temperature low", "7" = "battery voltage too high", "8" = "float or storage", "9" = "day detection", "10" = "load control" }
+
+[[mppt.register]]
+id = 0x0350
+name = "Relay battery low voltage set"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "relay"
+writable = true
+
+[[mppt.register]]
+id = 0x0351
+name = "Relay battery low voltage clear"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "relay"
+writable = true
+
+[[mppt.register]]
+id = 0x0352
+name = "Relay battery high voltage set"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "relay"
+writable = true
+
+[[mppt.register]]
+id = 0x0353
+name = "Relay battery high voltage clear"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "relay"
+writable = true
+
+[[mppt.register]]
+id = 0xEDBA
+name = "Relay panel high voltage set"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "relay"
+writable = true
+
+[[mppt.register]]
+id = 0xEDB9
+name = "Relay panel high voltage clear"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "relay"
+writable = true
+
+[[mppt.register]]
+id = 0x100A
+name = "Relay minimum enabled time"
+type = "un16"
+unit = "min"
+group = "relay"
+writable = true
+
+[[mppt.register]]
+id = 0xED9E
+name = "TX port operation mode"
+type = "un8"
+group = "port"
+writable = true
+choices = { "0" = "normal VE.Direct communication", "1" = "pulse every 0.01 kWh", "2" = "lighting control pwm normal", "3" = "lighting control pwm inverted", "4" = "virtual load output" }
+
+[[mppt.register]]
+id = 0xED98
+name = "RX port operation mode"
+type = "un8"
+group = "port"
+writable = true
+choices = { "0" = "remote on/off", "1" = "load output configuration", "2" = "load output on/off, inverted", "3" = "load output on/off, normal" }
+
+[[bmv.group]]
+key = "product"
+title = "product information"
+
+[[bmv.group]]
+key = "monitor"
+title = "monitor"
+
+[[bmv.group]]
+key = "history"
+title = "historic data"
+
+[[bmv.group]]
+key = "battery"
+title = "battery settings"
+
+[[bmv.group]]
+key = "alarm"
+title = "alarm settings"
+
+[[bmv.group]]
+key = "relay"
+title = "relay settings"
+
+[[bmv.group]]
+key = "display"
+title = "display settings"
+
+[[bmv.group]]
+key = "misc"
+title = "miscellaneous"
+
+[[bmv.register]]
+id = 0x010A
+name = "Serial number"
+type = "string"
+group = "product"
+role = "identity"
+
+[[bmv.register]]
+id = 0x010B
+name = "Model name"
+type = "string"
+group = "product"
+role = "identity"
+
+[[bmv.register]]
+id = 0x0101
+name = "Product revision"
+type = "un24"
+format = "hex"
+group = "product"
+role = "info"
+
+[[bmv.register]]
+id = 0x0120
+name = "Device uptime"
+type = "un32"
+unit = "s"
+group = "product"
+role = "data"
+
+[[bmv.register]]
+id = 0xED8D
+name = "Main voltage"
+type = "sn16"
+scale = 0.01
+unit = "V"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0xED7D
+name = "Aux (starter) voltage"
+type = "sn16"
+scale = 0.01
+unit = "V"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0xED8F
+name = "Current"
+type = "sn16"
+scale = 0.1
+unit = "A"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0xED8C
+name = "Current (high resolution)"
+type = "sn32"
+scale = 0.001
+unit = "A"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0xED8E
+name = "Power"
+type = "sn16"
+unit = "W"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0xEEFF
+name = "Consumed Ah"
+type = "sn32"
+scale = 0.1
+unit = "Ah"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0x0FFF
+name = "SOC"
+type = "un16"
+scale = 0.01
+unit = "%"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0x0FFE
+name = "TTG"
+type = "un16"
+unit = "min"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0xEDEC
+name = "Temperature"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0x0382
+name = "Mid-point voltage"
+type = "un16"
+scale = 0.01
+unit = "V"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0x0383
+name = "Mid-point voltage deviation"
+type = "sn16"
+scale = 0.1
+unit = "%"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0xEEB6
+name = "Synchronization state"
+type = "un8"
+group = "monitor"
+role = "data"
+
+[[bmv.register]]
+id = 0x0300
+name = "Depth of the deepest discharge"
+type = "sn32"
+scale = 0.1
+unit = "Ah"
+group = "history"
+role = "data"
+
+[[bmv.register]]
+id = 0x0303
+name = "Number of cycles"
+type = "un32"
+group = "history"
+role = "data"
+
+[[bmv.register]]
+id = 0x1000
+name = "Battery capacity"
+type = "un16"
+unit = "Ah"
+group = "battery"
+writable = true
+minimum = 1
+maximum = 9999
+default = 200
+
+[[bmv.register]]
+id = 0x1001
+name = "Charged voltage"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "battery"
+writable = true
+minimum = 0
+maximum = 95
+default = 13.2
+
+[[bmv.register]]
+id = 0x1002
+name = "Tail current"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "battery"
+writable = true
+minimum = 0.5
+maximum = 10
+default = 4
+
+[[bmv.register]]
+id = 0x1003
+name = "Charged detection time"
+type = "un16"
+unit = "min"
+group = "battery"
+writable = true
+minimum = 1
+maximum = 50
+default = 3
+
+[[bmv.register]]
+id = 0x1004
+name = "Charge efficiency"
+type = "un16"
+unit = "%"
+group = "battery"
+writable = true
+minimum = 50
+maximum = 99
+default = 90
+
+[[bmv.register]]
+id = 0x1005
+name = "Peukert coefficient"
+type = "un16"
+scale = 0.01
+group = "battery"
+writable = true
+minimum = 1
+maximum = 1.5
+default = 1.25
+
+[[bmv.register]]
+id = 0x1006
+name = "Current threshold"
+type = "un16"
+scale = 0.01
+unit = "A"
+group = "battery"
+writable = true
+minimum = 0
+maximum = 2
+default = 0.1
+
+[[bmv.register]]
+id = 0x1007
+name = "TTG delta T"
+type = "un16"
+unit = "min"
+group = "battery"
+writable = true
+minimum = 0
+maximum = 12
+default = 3
+
+[[bmv.register]]
+id = 0x1008
+name = "Discharge floor (relay low SOC set)"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "battery"
+writable = true
+minimum = 0
+maximum = 99
+default = 50
+
+[[bmv.register]]
+id = 0x1009
+name = "Relay low SOC clear"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "battery"
+writable = true
+minimum = 0
+maximum = 99
+default = 90
+
+[[bmv.register]]
+id = 0x1034
+name = "User current zero"
+type = "sn16"
+unit = "ADC count"
+group = "battery"
+role = "info"
+
+[[bmv.register]]
+id = 0xEEFC
+name = "Alarm buzzer"
+type = "un8"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0x0320
+name = "Alarm low voltage"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0321
+name = "Alarm low voltage clear"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0322
+name = "Alarm high voltage"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0323
+name = "Alarm high voltage clear"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0324
+name = "Alarm low starter"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0325
+name = "Alarm low starter clear"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0326
+name = "Alarm high starter"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0327
+name = "Alarm high starter clear"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0328
+name = "Alarm low SOC"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 99
+default = 0
+
+[[bmv.register]]
+id = 0x0329
+name = "Alarm low SOC clear"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 99
+default = 0
+
+[[bmv.register]]
+id = 0x032A
+name = "Alarm low temperature"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "alarm"
+writable = true
+default = 0
+choices = { "0" = "disabled" }
+
+[[bmv.register]]
+id = 0x032B
+name = "Alarm low temperature clear"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "alarm"
+writable = true
+default = 0
+choices = { "0" = "disabled" }
+
+[[bmv.register]]
+id = 0x032C
+name = "Alarm high temperature"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "alarm"
+writable = true
+default = 0
+choices = { "0" = "disabled" }
+
+[[bmv.register]]
+id = 0x032D
+name = "Alarm high temperature clear"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "alarm"
+writable = true
+default = 0
+choices = { "0" = "disabled" }
+
+[[bmv.register]]
+id = 0x0331
+name = "Alarm mid voltage"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 99
+default = 0
+
+[[bmv.register]]
+id = 0x0332
+name = "Alarm mid voltage clear"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "alarm"
+writable = true
+minimum = 0
+maximum = 99
+default = 0
+
+[[bmv.register]]
+id = 0x034F
+name = "Relay mode"
+type = "un8"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 2
+default = 0
+choices = { "0" = "default", "1" = "charge", "2" = "remote" }
+
+[[bmv.register]]
+id = 0x034D
+name = "Relay invert"
+type = "un8"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 1
+default = 0
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0x034E
+name = "Relay state"
+type = "un8"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 1
+default = 0
+choices = { "0" = "open", "1" = "closed" }
+
+[[bmv.register]]
+id = 0x100A
+name = "Relay minimal enable time"
+type = "un16"
+unit = "min"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 500
+default = 0
+
+[[bmv.register]]
+id = 0x100B
+name = "Relay disable time"
+type = "un16"
+unit = "min"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 500
+default = 0
+
+[[bmv.register]]
+id = 0x0350
+name = "Relay low voltage"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0351
+name = "Relay low voltage clear"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0352
+name = "Relay high voltage"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0353
+name = "Relay high voltage clear"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0354
+name = "Relay low starter"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0355
+name = "Relay low starter clear"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0356
+name = "Relay high starter"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x0357
+name = "Relay high starter clear"
+type = "un16"
+scale = 0.1
+unit = "V"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 95
+default = 0
+
+[[bmv.register]]
+id = 0x035A
+name = "Relay low temperature"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "relay"
+writable = true
+default = 0
+choices = { "0" = "disabled" }
+
+[[bmv.register]]
+id = 0x035B
+name = "Relay low temperature clear"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "relay"
+writable = true
+default = 0
+choices = { "0" = "disabled" }
+
+[[bmv.register]]
+id = 0x035C
+name = "Relay high temperature"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "relay"
+writable = true
+default = 0
+choices = { "0" = "disabled" }
+
+[[bmv.register]]
+id = 0x035D
+name = "Relay high temperature clear"
+type = "un16"
+scale = 0.01
+unit = "K"
+group = "relay"
+writable = true
+default = 0
+choices = { "0" = "disabled" }
+
+[[bmv.register]]
+id = 0x0361
+name = "Relay mid voltage"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 99
+default = 0
+
+[[bmv.register]]
+id = 0x0362
+name = "Relay mid voltage clear"
+type = "un16"
+scale = 0.1
+unit = "%"
+group = "relay"
+writable = true
+minimum = 0
+maximum = 99
+default = 0
+
+[[bmv.register]]
+id = 0xEEFE
+name = "Backlight intensity"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 9
+default = 5
+
+[[bmv.register]]
+id = 0x0400
+name = "Backlight always on"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 0
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEF5
+name = "Scroll speed"
+type = "un8"
+group = "display"
+writable = true
+minimum = 1
+maximum = 5
+default = 3
+
+[[bmv.register]]
+id = 0xEEE0
+name = "Show voltage"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEE1
+name = "Show auxiliary voltage"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEE2
+name = "Show mid voltage"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEE3
+name = "Show current"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEE4
+name = "Show consumed Ah"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEE5
+name = "Show SOC"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEE6
+name = "Show TTG"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEE7
+name = "Show temperature"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEE8
+name = "Show power"
+type = "un8"
+group = "display"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEF9
+name = "SW version"
+type = "un16"
+format = "hex"
+group = "misc"
+role = "info"
+
+[[bmv.register]]
+id = 0xEEF6
+name = "Setup lock"
+type = "un8"
+group = "misc"
+writable = true
+minimum = 0
+maximum = 1
+default = 0
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEFB
+name = "Shunt amps"
+type = "un16"
+unit = "A"
+group = "misc"
+writable = true
+minimum = 1
+maximum = 9999
+default = 500
+
+[[bmv.register]]
+id = 0xEEFA
+name = "Shunt volts"
+type = "un16"
+scale = 0.001
+unit = "V"
+group = "misc"
+writable = true
+minimum = 0.001
+maximum = 0.1
+default = 0.05
+
+[[bmv.register]]
+id = 0xEEF7
+name = "Temperature unit"
+type = "un8"
+group = "misc"
+writable = true
+minimum = 0
+maximum = 1
+default = 0
+choices = { "0" = "Celsius", "1" = "Fahrenheit" }
+
+[[bmv.register]]
+id = 0xEEF4
+name = "Temperature coefficient"
+type = "un16"
+scale = 0.1
+unit = "%CAP/°C"
+group = "misc"
+writable = true
+minimum = 0
+maximum = 20
+default = 0
+
+[[bmv.register]]
+id = 0xEEF8
+name = "Auxiliary input"
+type = "un8"
+group = "misc"
+writable = true
+minimum = 0
+maximum = 2
+default = 0
+choices = { "0" = "starter", "1" = "mid point", "2" = "temperature" }
+
+[[bmv.register]]
+id = 0x0FFD
+name = "Start synchronized"
+type = "un8"
+group = "misc"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0x0090
+name = "Bluetooth mode"
+type = "un8"
+group = "misc"
+writable = true
+minimum = 0
+maximum = 1
+default = 1
+choices = { "0" = "off", "1" = "on" }
+
+[[bmv.register]]
+id = 0xEEB8
+name = "DC monitor mode"
+type = "sn16"
+group = "misc"
+writable = true
+minimum = -9
+maximum = 8
+default = 0
+choices = { "-9" = "solar charger", "-8" = "wind turbine", "-7" = "shaft generator", "-6" = "alternator", "-5" = "fuel cell", "-4" = "water generator", "-3" = "DC/DC charger", "-2" = "AC charger", "-1" = "generic source", "0" = "battery monitor", "1" = "generic load", "2" = "electric drive", "3" = "fridge", "4" = "water pump", "5" = "bilge pump", "6" = "DC system", "7" = "inverter", "8" = "water heater" }

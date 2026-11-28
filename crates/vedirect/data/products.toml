@@ -1,0 +1,808 @@
+[[product]]
+id = 0x0200
+name = "BMV-600S"
+kind = "bmv"
+phased_out = true
+
+[[product]]
+id = 0x0201
+name = "BMV-602S"
+kind = "bmv"
+phased_out = true
+
+[[product]]
+id = 0x0202
+name = "BMV-600HS"
+kind = "bmv"
+phased_out = true
+
+[[product]]
+id = 0x0203
+name = "BMV-700"
+kind = "bmv"
+
+[[product]]
+id = 0x0204
+name = "BMV-702"
+kind = "bmv"
+
+[[product]]
+id = 0x0205
+name = "BMV-700H"
+kind = "bmv"
+
+[[product]]
+id = 0x0300
+name = "BlueSolar MPPT 70/15"
+kind = "mppt"
+phased_out = true
+
+[[product]]
+id = 0xA040
+name = "BlueSolar MPPT 75/50"
+kind = "mppt"
+phased_out = true
+
+[[product]]
+id = 0xA041
+name = "BlueSolar MPPT 150/35"
+kind = "mppt"
+phased_out = true
+
+[[product]]
+id = 0xA042
+name = "BlueSolar MPPT 75/15"
+kind = "mppt"
+
+[[product]]
+id = 0xA043
+name = "BlueSolar MPPT 100/15"
+kind = "mppt"
+
+[[product]]
+id = 0xA044
+name = "BlueSolar MPPT 100/30"
+kind = "mppt"
+phased_out = true
+
+[[product]]
+id = 0xA045
+name = "BlueSolar MPPT 100/50"
+kind = "mppt"
+phased_out = true
+
+[[product]]
+id = 0xA046
+name = "BlueSolar MPPT 150/70"
+kind = "mppt"
+
+[[product]]
+id = 0xA047
+name = "BlueSolar MPPT 150/100"
+kind = "mppt"
+
+[[product]]
+id = 0xA049
+name = "BlueSolar MPPT 100/50 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA04A
+name = "BlueSolar MPPT 100/30 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA04B
+name = "BlueSolar MPPT 150/35 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA04C
+name = "BlueSolar MPPT 75/10"
+kind = "mppt"
+
+[[product]]
+id = 0xA04D
+name = "BlueSolar MPPT 150/45"
+kind = "mppt"
+
+[[product]]
+id = 0xA04E
+name = "BlueSolar MPPT 150/60"
+kind = "mppt"
+
+[[product]]
+id = 0xA04F
+name = "BlueSolar MPPT 150/85"
+kind = "mppt"
+
+[[product]]
+id = 0xA050
+name = "SmartSolar MPPT 250/100"
+kind = "mppt"
+
+[[product]]
+id = 0xA051
+name = "SmartSolar MPPT 150/100"
+kind = "mppt"
+phased_out = true
+
+[[product]]
+id = 0xA052
+name = "SmartSolar MPPT 150/85"
+kind = "mppt"
+phased_out = true
+
+[[product]]
+id = 0xA053
+name = "SmartSolar MPPT 75/15"
+kind = "mppt"
+
+[[product]]
+id = 0xA054
+name = "SmartSolar MPPT 75/10"
+kind = "mppt"
+
+[[product]]
+id = 0xA055
+name = "SmartSolar MPPT 100/15"
+kind = "mppt"
+
+[[product]]
+id = 0xA056
+name = "SmartSolar MPPT 100/30"
+kind = "mppt"
+
+[[product]]
+id = 0xA057
+name = "SmartSolar MPPT 100/50"
+kind = "mppt"
+
+[[product]]
+id = 0xA058
+name = "SmartSolar MPPT 150/35"
+kind = "mppt"
+
+[[product]]
+id = 0xA059
+name = "SmartSolar MPPT 150/100 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA05A
+name = "SmartSolar MPPT 150/85 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA05B
+name = "SmartSolar MPPT 250/70"
+kind = "mppt"
+
+[[product]]
+id = 0xA05C
+name = "SmartSolar MPPT 250/85"
+kind = "mppt"
+
+[[product]]
+id = 0xA05D
+name = "SmartSolar MPPT 250/60"
+kind = "mppt"
+
+[[product]]
+id = 0xA05E
+name = "SmartSolar MPPT 250/45"
+kind = "mppt"
+
+[[product]]
+id = 0xA05F
+name = "SmartSolar MPPT 100/20"
+kind = "mppt"
+
+[[product]]
+id = 0xA060
+name = "SmartSolar MPPT 100/20 48V"
+kind = "mppt"
+
+[[product]]
+id = 0xA061
+name = "SmartSolar MPPT 150/45"
+kind = "mppt"
+
+[[product]]
+id = 0xA062
+name = "SmartSolar MPPT 150/60"
+kind = "mppt"
+
+[[product]]
+id = 0xA063
+name = "SmartSolar MPPT 150/70"
+kind = "mppt"
+
+[[product]]
+id = 0xA064
+name = "SmartSolar MPPT 250/85 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA065
+name = "SmartSolar MPPT 250/100 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA066
+name = "BlueSolar MPPT 100/20"
+kind = "mppt"
+
+[[product]]
+id = 0xA067
+name = "BlueSolar MPPT 100/20 48V"
+kind = "mppt"
+
+[[product]]
+id = 0xA068
+name = "SmartSolar MPPT 250/60 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA069
+name = "SmartSolar MPPT 250/70 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA06A
+name = "SmartSolar MPPT 150/45 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA06B
+name = "SmartSolar MPPT 150/60 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA06C
+name = "SmartSolar MPPT 150/70 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA06D
+name = "SmartSolar MPPT 150/85 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA06E
+name = "SmartSolar MPPT 150/100 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA06F
+name = "BlueSolar MPPT 150/45 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA070
+name = "BlueSolar MPPT 150/60 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA071
+name = "BlueSolar MPPT 150/70 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA072
+name = "BlueSolar MPPT 150/45 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA073
+name = "SmartSolar MPPT 150/45 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA074
+name = "SmartSolar MPPT 75/10 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA075
+name = "SmartSolar MPPT 75/15 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA076
+name = "BlueSolar MPPT 100/30 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA077
+name = "BlueSolar MPPT 100/50 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA078
+name = "BlueSolar MPPT 150/35 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA079
+name = "BlueSolar MPPT 75/10 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA07A
+name = "BlueSolar MPPT 75/15 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA07B
+name = "BlueSolar MPPT 100/15 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA07C
+name = "BlueSolar MPPT 75/10 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA07D
+name = "BlueSolar MPPT 75/15 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA07E
+name = "SmartSolar MPPT 100/30 12V"
+kind = "mppt"
+
+[[product]]
+id = 0xA07F
+name = "All-In-1 SmartSolar MPPT 75/15 12V"
+kind = "mppt"
+
+[[product]]
+id = 0xA080
+name = "SmartSolar MPPT 250/60 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA081
+name = "SmartSolar MPPT 250/70 rev3"
+kind = "mppt"
+
+[[product]]
+id = 0xA102
+name = "SmartSolar MPPT VE.Can 150/70"
+kind = "mppt"
+
+[[product]]
+id = 0xA103
+name = "SmartSolar MPPT VE.Can 150/45"
+kind = "mppt"
+
+[[product]]
+id = 0xA104
+name = "SmartSolar MPPT VE.Can 150/60"
+kind = "mppt"
+
+[[product]]
+id = 0xA105
+name = "SmartSolar MPPT VE.Can 150/85"
+kind = "mppt"
+
+[[product]]
+id = 0xA106
+name = "SmartSolar MPPT VE.Can 150/100"
+kind = "mppt"
+
+[[product]]
+id = 0xA107
+name = "SmartSolar MPPT VE.Can 250/45"
+kind = "mppt"
+
+[[product]]
+id = 0xA108
+name = "SmartSolar MPPT VE.Can 250/60"
+kind = "mppt"
+
+[[product]]
+id = 0xA109
+name = "SmartSolar MPPT VE.Can 250/70"
+kind = "mppt"
+
+[[product]]
+id = 0xA10A
+name = "SmartSolar MPPT VE.Can 250/85"
+kind = "mppt"
+
+[[product]]
+id = 0xA10B
+name = "SmartSolar MPPT VE.Can 250/100"
+kind = "mppt"
+
+[[product]]
+id = 0xA10C
+name = "SmartSolar MPPT VE.Can 150/70 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA10D
+name = "SmartSolar MPPT VE.Can 150/85 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA10E
+name = "SmartSolar MPPT VE.Can 150/100 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA10F
+name = "BlueSolar MPPT VE.Can 150/100"
+kind = "mppt"
+
+[[product]]
+id = 0xA110
+name = "SmartSolar MPPT RS 450/100"
+kind = "mppt"
+
+[[product]]
+id = 0xA111
+name = "SmartSolar MPPT RS 450/200"
+kind = "mppt"
+
+[[product]]
+id = 0xA112
+name = "BlueSolar MPPT VE.Can 250/70"
+kind = "mppt"
+
+[[product]]
+id = 0xA113
+name = "BlueSolar MPPT VE.Can 250/100"
+kind = "mppt"
+
+[[product]]
+id = 0xA114
+name = "SmartSolar MPPT VE.Can 250/70 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA115
+name = "SmartSolar MPPT VE.Can 250/100 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA116
+name = "SmartSolar MPPT VE.Can 250/85 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA117
+name = "BlueSolar MPPT VE.Can 150/100 rev2"
+kind = "mppt"
+
+[[product]]
+id = 0xA201
+name = "Phoenix Inverter 12V 250VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA202
+name = "Phoenix Inverter 24V 250VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA204
+name = "Phoenix Inverter 48V 250VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA211
+name = "Phoenix Inverter 12V 375VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA212
+name = "Phoenix Inverter 24V 375VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA214
+name = "Phoenix Inverter 48V 375VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA221
+name = "Phoenix Inverter 12V 500VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA222
+name = "Phoenix Inverter 24V 500VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA224
+name = "Phoenix Inverter 48V 500VA 230V"
+kind = "inverter"
+phased_out = true
+
+[[product]]
+id = 0xA231
+name = "Phoenix Inverter 12V 250VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA232
+name = "Phoenix Inverter 24V 250VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA234
+name = "Phoenix Inverter 48V 250VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA239
+name = "Phoenix Inverter 12V 250VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA23A
+name = "Phoenix Inverter 24V 250VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA23C
+name = "Phoenix Inverter 48V 250VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA241
+name = "Phoenix Inverter 12V 375VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA242
+name = "Phoenix Inverter 24V 375VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA244
+name = "Phoenix Inverter 48V 375VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA249
+name = "Phoenix Inverter 12V 375VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA24A
+name = "Phoenix Inverter 24V 375VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA24C
+name = "Phoenix Inverter 48V 375VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA251
+name = "Phoenix Inverter 12V 500VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA252
+name = "Phoenix Inverter 24V 500VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA254
+name = "Phoenix Inverter 48V 500VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA259
+name = "Phoenix Inverter 12V 500VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA25A
+name = "Phoenix Inverter 24V 500VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA25C
+name = "Phoenix Inverter 48V 500VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA261
+name = "Phoenix Inverter 12V 800VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA262
+name = "Phoenix Inverter 24V 800VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA264
+name = "Phoenix Inverter 48V 800VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA269
+name = "Phoenix Inverter 12V 800VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA26A
+name = "Phoenix Inverter 24V 800VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA26C
+name = "Phoenix Inverter 48V 800VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA271
+name = "Phoenix Inverter 12V 1200VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA272
+name = "Phoenix Inverter 24V 1200VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA274
+name = "Phoenix Inverter 48V 1200VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA279
+name = "Phoenix Inverter 12V 1200VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA27A
+name = "Phoenix Inverter 24V 1200VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA27C
+name = "Phoenix Inverter 48V 1200VA 120V"
+kind = "inverter"
+
+[[product]]
+id = 0xA281
+name = "Phoenix Inverter 12V 1600VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA282
+name = "Phoenix Inverter 24V 1600VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA284
+name = "Phoenix Inverter 48V 1600VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA291
+name = "Phoenix Inverter 12V 2000VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA292
+name = "Phoenix Inverter 24V 2000VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA294
+name = "Phoenix Inverter 48V 2000VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA2A1
+name = "Phoenix Inverter 12V 3000VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA2A2
+name = "Phoenix Inverter 24V 3000VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA2A4
+name = "Phoenix Inverter 48V 3000VA 230V"
+kind = "inverter"
+
+[[product]]
+id = 0xA340
+name = "Phoenix Smart IP43 Charger 12/50 (1+1)"
+kind = "charger"
+
+[[product]]
+id = 0xA341
+name = "Phoenix Smart IP43 Charger 12/50 (3)"
+kind = "charger"
+
+[[product]]
+id = 0xA342
+name = "Phoenix Smart IP43 Charger 24/25 (1+1)"
+kind = "charger"
+
+[[product]]
+id = 0xA343
+name = "Phoenix Smart IP43 Charger 24/25 (3)"
+kind = "charger"
+
+[[product]]
+id = 0xA344
+name = "Phoenix Smart IP43 Charger 12/30 (1+1)"
+kind = "charger"
+
+[[product]]
+id = 0xA345
+name = "Phoenix Smart IP43 Charger 12/30 (3)"
+kind = "charger"
+
+[[product]]
+id = 0xA346
+name = "Phoenix Smart IP43 Charger 24/16 (1+1)"
+kind = "charger"
+
+[[product]]
+id = 0xA347
+name = "Phoenix Smart IP43 Charger 24/16 (3)"
+kind = "charger"
+
+[[product]]
+id = 0xA381
+name = "BMV-712 Smart"
+kind = "bmv"
+
+[[product]]
+id = 0xA382
+name = "BMV-710H Smart"
+kind = "bmv"
+
+[[product]]
+id = 0xA383
+name = "BMV-712 Smart Rev2"
+kind = "bmv"
+
+[[product]]
+id = 0xA389
+name = "SmartShunt 500A/50mV"
+kind = "bmv"
+
+[[product]]
+id = 0xA38A
+name = "SmartShunt 1000A/50mV"
+kind = "bmv"
+
+[[product]]
+id = 0xA38B
+name = "SmartShunt 2000A/50mV"
+kind = "bmv"
+
+[[product]]
+id = 0xA3F0
+name = "Orion XS 12V/12V-50A"
+kind = "dcdc"
+
+[[product]]
+id = 0xA3F1
+name = "Orion XS 1400"
+kind = "dcdc"
