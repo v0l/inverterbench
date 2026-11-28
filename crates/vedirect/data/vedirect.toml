@@ -1036,7 +1036,7 @@ name = "TX port operation mode"
 type = "un8"
 group = "port"
 writable = true
-choices = { "0" = "normal VE.Direct communication", "1" = "pulse every 0.01 kWh", "2" = "lighting control pwm normal", "3" = "lighting control pwm inverted", "4" = "virtual load output" }
+choices = { "0" = "normal VE.Direct", "1" = "pulse every 0.01 kWh", "2" = "lighting control pwm normal", "3" = "lighting control pwm inverted", "4" = "virtual load output" }
 
 [[mppt.register]]
 id = 0xED98

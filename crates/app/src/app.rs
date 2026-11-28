@@ -11,7 +11,7 @@ const COLUMN: f32 = 98.0;
 const COLUMNS: [(&str, f32); 6] = [
     ("id", 64.0),
     ("name", 250.0),
-    ("value", 130.0),
+    ("value", 200.0),
     ("min", 96.0),
     ("max", 96.0),
     ("state", 220.0),
@@ -141,6 +141,13 @@ impl App {
 
     pub fn connected(&self) -> bool {
         self.connection.is_some()
+    }
+
+    pub fn edit_offered_for_family(&self) -> bool {
+        #[cfg(feature = "writes")]
+        return self.edit_offered();
+        #[cfg(not(feature = "writes"))]
+        false
     }
 
     pub fn connect(&mut self, ctx: &egui::Context) {
@@ -450,10 +457,17 @@ impl App {
         let ctx = ui.ctx().clone();
         section(ui, "link", "the interface to the device", |ui| {
             let mut family = self.family;
-            let families: Vec<(Family, &str, Option<usize>)> =
-                Family::ALL.iter().map(|f| (*f, f.name(), None)).collect();
             row(ui, "protocol", |ui| {
-                segments(ui, &mut family, &families);
+                for f in Family::ALL {
+                    let key = if f == family {
+                        Key::new(f.name()).solid(READOUT)
+                    } else {
+                        Key::new(f.name()).outline(VALUE)
+                    };
+                    if ui.add(key.enabled(self.connection.is_none())).clicked() {
+                        family = f;
+                    }
+                }
             });
             if family != self.family && self.connection.is_none() {
                 self.choose_family(family);

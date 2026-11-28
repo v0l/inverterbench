@@ -348,7 +348,10 @@ fn the_wide_table_scrolls_inside_its_card_on_a_phone() {
     show_tab(&mut h, Tab::Settings);
     let shown = text(&h);
     assert!(shown.contains("UBatAbsorption"));
-    assert!(!shown.contains("FLAG STATE"), "the last column should be scrolled out of view");
+    assert!(
+        !painted(&h).iter().any(|(t, _)| t == "STATE"),
+        "the last column should be scrolled out of view"
+    );
     let over = overflow(&h, 390.0);
     assert!(over.is_empty(), "{}", over.join("\n"));
 }
