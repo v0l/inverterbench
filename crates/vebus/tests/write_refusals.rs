@@ -167,6 +167,7 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
     assert!(write_tests.trim_end().ends_with('}'));
     let src = [
         include_str!("../src/client.rs"),
+        include_str!("../src/client/token.rs").split("#[cfg(test)]").next().unwrap(),
         include_str!("../src/command.rs"),
         include_str!("../src/frame.rs"),
         include_str!("../src/info.rs"),
@@ -199,9 +200,13 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
         1,
         "only the struct definition and Unlocked::for_session may build an Unlocked"
     );
-    assert_eq!(src.matches("Unlocked::for_session(&").count(), 1, "one caller of for_session");
-    assert_eq!(src.matches("SessionProof::issue(").count(), 1, "one place issues a proof");
+    assert_eq!(
+        src.matches("for_session(").count(),
+        2,
+        "a definition and one caller of for_session"
+    );
+    assert_eq!(src.matches("issue(").count(), 2, "a definition and one place issuing a proof");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = std::fs::read_dir(dir).unwrap().count();
-    assert_eq!(files, 13, "a new source file must be added to this check");
+    assert_eq!(files, 14, "a new source file must be added to this check");
 }

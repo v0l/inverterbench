@@ -1,3 +1,4 @@
+pub use crate::client::{SessionProof, Unlocked};
 use crate::command::{CMD_WINMON, Tag, WCommand, WinmonMode};
 use crate::frame::Frame;
 use crate::scale::{RamVarInfo, SettingInfo};
@@ -10,45 +11,6 @@ pub enum Grant {
     Reset(u32),
     Bol,
     PanelState,
-}
-
-#[derive(Debug)]
-pub struct Unlocked {
-    _sealed: (),
-    grant: Grant,
-}
-
-#[derive(Debug)]
-pub struct SessionProof {
-    address: u8,
-    grant: Grant,
-}
-
-impl SessionProof {
-    pub(crate) fn issue(address: u8, grant: Grant) -> SessionProof {
-        SessionProof { address, grant }
-    }
-
-    pub fn address(&self) -> u8 {
-        self.address
-    }
-
-    pub fn grant(&self) -> Grant {
-        self.grant
-    }
-
-    pub fn target(&self) -> Option<Target> {
-        match self.grant {
-            Grant::Write(target) => Some(target),
-            _ => None,
-        }
-    }
-}
-
-impl Unlocked {
-    pub fn for_session(proof: &SessionProof) -> Unlocked {
-        Unlocked { _sealed: (), grant: proof.grant }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -263,12 +225,12 @@ fn check_flags(
 }
 
 pub fn write_setting(unlocked: &Unlocked, plan: &WritePlan) -> Option<[Frame; 2]> {
-    (matches!(plan.target, Target::Setting(_)) && unlocked.grant == Grant::Write(plan.target))
+    (matches!(plan.target, Target::Setting(_)) && unlocked.grant() == Grant::Write(plan.target))
         .then(|| plan.frames())
 }
 
 pub fn write_ram_var(unlocked: &Unlocked, plan: &WritePlan) -> Option<[Frame; 2]> {
-    (matches!(plan.target, Target::RamVar(_)) && unlocked.grant == Grant::Write(plan.target))
+    (matches!(plan.target, Target::RamVar(_)) && unlocked.grant() == Grant::Write(plan.target))
         .then(|| plan.frames())
 }
 
@@ -329,22 +291,22 @@ impl ViaIdPlan {
 }
 
 pub fn write_via_id(unlocked: &Unlocked, plan: &ViaIdPlan, tag: Tag) -> Option<Frame> {
-    (unlocked.grant == Grant::Write(plan.plan.target)).then(|| plan.frame(tag))
+    (unlocked.grant() == Grant::Write(plan.plan.target)).then(|| plan.frame(tag))
 }
 
 pub fn reset_devices(unlocked: &Unlocked, long_address: u32) -> Option<Frame> {
-    (unlocked.grant == Grant::Reset(long_address)).then(|| reset_request(long_address))
+    (unlocked.grant() == Grant::Reset(long_address)).then(|| reset_request(long_address))
 }
 
 pub fn send_bol(unlocked: &Unlocked, limits: &BolLimits) -> Option<Frame> {
-    if unlocked.grant != Grant::Bol {
+    if unlocked.grant() != Grant::Bol {
         return None;
     }
     bol_request(limits)
 }
 
 pub fn send_panel_state(unlocked: &Unlocked, state: &PanelState) -> Option<Frame> {
-    if unlocked.grant != Grant::PanelState {
+    if unlocked.grant() != Grant::PanelState {
         return None;
     }
     panel_state_request(state)
@@ -524,48 +486,6 @@ mod tests {
         {
             let bytes = frame.encode().unwrap();
             assert_eq!(bytes.iter().fold(0u8, |s, b| s.wrapping_add(*b)), 0);
-        }
-    }
-
-    #[test]
-    fn a_token_for_one_command_encodes_no_other() {
-        use crate::special::{BolLimits, CurrentLimit, PanelState, SwitchState};
-        let info = SettingInfo {
-            sc: -100,
-            offset: 0,
-            default: 2880,
-            minimum: 1900,
-            maximum: 3200,
-            access_level: None,
-        };
-        let plan = WritePlan::setting(table(), 2, 2840, 2880, Some(&info)).unwrap();
-        let via = ViaIdPlan::new(plan.clone(), WinmonMode::Long, 2_629_459, false).unwrap();
-        let limits = BolLimits { charge_voltage: Some(5600), ..Default::default() };
-        let panel = PanelState {
-            switch: SwitchState::On,
-            limit: CurrentLimit::Pot { value: 0xC0, scale: 0x10 },
-            flags: 1,
-        };
-        let grants = [
-            Grant::Write(Target::Setting(2)),
-            Grant::Write(Target::Setting(3)),
-            Grant::Reset(0),
-            Grant::Reset(7),
-            Grant::Bol,
-            Grant::PanelState,
-        ];
-        for grant in grants {
-            let token = Unlocked::for_session(&SessionProof::issue(0, grant));
-            let write = grant == Grant::Write(Target::Setting(2));
-            assert_eq!(write_setting(&token, &plan).is_some(), write, "{grant:?}");
-            assert_eq!(write_via_id(&token, &via, Tag::X).is_some(), write, "{grant:?}");
-            assert_eq!(reset_devices(&token, 0).is_some(), grant == Grant::Reset(0), "{grant:?}");
-            assert_eq!(send_bol(&token, &limits).is_some(), grant == Grant::Bol, "{grant:?}");
-            assert_eq!(
-                send_panel_state(&token, &panel).is_some(),
-                grant == Grant::PanelState,
-                "{grant:?}"
-            );
         }
     }
 

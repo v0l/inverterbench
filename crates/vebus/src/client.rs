@@ -9,12 +9,14 @@ use crate::scale::{RamScales, RamValue, RamVarInfo, SettingInfo};
 use crate::special::{BolLimits, PanelState, RamSnapshot, bol_supported};
 use crate::table::{SettingDef, table};
 use crate::write::{
-    FailureCause, Grant, Refusal, Restore, SessionProof, SnapshotReceipt, Target, Unlocked,
-    ViaIdPlan, WriteError, WriteFailure, WritePlan, Written, firmware_known, state_allows_write,
+    FailureCause, Grant, Refusal, Restore, SnapshotReceipt, Target, ViaIdPlan, WriteError,
+    WriteFailure, WritePlan, Written, firmware_known, state_allows_write,
 };
+mod token;
 use std::collections::BTreeMap;
 use std::io;
 use std::time::{Duration, Instant};
+pub use token::{SessionProof, Unlocked};
 
 pub const DISCOVERY_MISSES: usize = 3;
 pub const UNSOLICITED_KEPT: usize = 32;
