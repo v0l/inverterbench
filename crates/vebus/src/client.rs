@@ -1,14 +1,16 @@
 use crate::command::{
-    DeviceState, InfoPhase, LedStatus, Mk2Version, Reply, WFrame, device_version, request, wreply,
+    DeviceState, InfoPhase, LedStatus, LongWinmon, MAX_RAM_IDS_PER_READ, Mk2Version, Reply, Tag,
+    WFrame, WinmonMode, WinmonRead, device_version, request, wreply,
 };
 use crate::frame::{Decoder, Frame};
 use crate::info::{AcInfo, DcInfo, InfoFrame, MasterMultiLed};
 use crate::link::{Link, MASTER_MULTI_LED_TIMEOUT};
 use crate::scale::{RamScales, RamValue, RamVarInfo, SettingInfo};
+use crate::special::{BolLimits, PanelState, RamSnapshot, bol_supported};
 use crate::table::{SettingDef, table};
 use crate::write::{
-    FailureCause, Restore, SessionProof, SnapshotReceipt, Target, Unlocked, WriteError,
-    WriteFailure, WritePlan, Written, firmware_known, state_allows_write,
+    FailureCause, Grant, Refusal, Restore, SessionProof, SnapshotReceipt, Target, Unlocked,
+    ViaIdPlan, WriteError, WriteFailure, WritePlan, Written, firmware_known, state_allows_write,
 };
 use std::collections::BTreeMap;
 use std::io;
@@ -89,6 +91,16 @@ pub struct Mk2<L: Link> {
     address: Option<u8>,
     firmware: BTreeMap<u8, u32>,
     snapshot: Option<SnapshotReceipt>,
+    mode: WinmonMode,
+    next_tag: Tag,
+    mk2_firmware: Option<u32>,
+    ram_snapshot_ids: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Method {
+    Pair,
+    ViaId { ram_only: bool },
 }
 
 impl<L: Link> Mk2<L> {
@@ -102,11 +114,27 @@ impl<L: Link> Mk2<L> {
             address: None,
             firmware: BTreeMap::new(),
             snapshot: None,
+            mode: WinmonMode::Short,
+            next_tag: Tag::X,
+            mk2_firmware: None,
+            ram_snapshot_ids: Vec::new(),
         }
+    }
+
+    pub fn winmon_mode(&self) -> WinmonMode {
+        self.mode
+    }
+
+    pub fn assume_winmon_mode(&mut self, mode: WinmonMode) {
+        self.mode = mode;
     }
 
     pub fn link(&self) -> &L {
         &self.link
+    }
+
+    pub fn link_mut(&mut self) -> &mut L {
+        &mut self.link
     }
 
     pub fn into_link(self) -> L {
@@ -119,6 +147,16 @@ impl<L: Link> Mk2<L> {
 
     pub fn unsolicited(&self) -> &[Frame] {
         &self.unsolicited
+    }
+
+    pub fn panel_frames(&self) -> Vec<crate::special::PanelFrame> {
+        self.unsolicited
+            .iter()
+            .filter_map(|f| match Reply::parse(f) {
+                Reply::Panel(p) => Some(p),
+                _ => None,
+            })
+            .collect()
     }
 
     fn send(&mut self, frame: &Frame) -> Result<()> {
@@ -185,7 +223,7 @@ impl<L: Link> Mk2<L> {
         let mut frames = Vec::new();
         while frames.len() < count {
             let batch = self.receive(what, timeout, |f| match Reply::parse(f) {
-                Reply::Winmon { frames, .. } if !frames.is_empty() => Some(frames),
+                Reply::Winmon { tag: b'W', frames } if !frames.is_empty() => Some(frames),
                 _ => None,
             })?;
             let stop = batch.iter().any(is_terminal);
@@ -197,11 +235,84 @@ impl<L: Link> Mk2<L> {
         Ok(frames)
     }
 
+    fn take_tag(&mut self) -> Tag {
+        let tag = self.next_tag;
+        self.next_tag = tag.next();
+        tag
+    }
+
+    fn long_batch(&mut self, reads: &[WinmonRead], what: &'static str) -> Result<Vec<LongWinmon>> {
+        let tags: Vec<Tag> = reads.iter().map(|_| self.take_tag()).collect();
+        let mut bytes = Vec::new();
+        for (tag, read) in tags.iter().zip(reads) {
+            bytes.extend(request::long(*tag, read).encode().map_err(io::Error::other)?);
+        }
+        self.link.write(&bytes)?;
+        let timeout = self.link.timeout();
+        let mut replies: Vec<Option<LongWinmon>> = vec![None; reads.len()];
+        while replies.iter().any(Option::is_none) {
+            let waiting: Vec<Tag> =
+                tags.iter().zip(&replies).filter(|(_, r)| r.is_none()).map(|(t, _)| *t).collect();
+            let reply = match self.receive(what, timeout, |f| {
+                LongWinmon::parse(f).filter(|r| waiting.contains(&r.tag))
+            }) {
+                Ok(reply) => reply,
+                Err(Error::Timeout(_)) if reads.len() > 1 => {
+                    return self.long_batch_one_by_one(reads, replies, what);
+                }
+                Err(e) => return Err(e),
+            };
+            let slot = tags.iter().zip(&replies).position(|(t, r)| *t == reply.tag && r.is_none());
+            if let Some(slot) = slot {
+                replies[slot] = Some(reply);
+            }
+        }
+        Ok(replies.into_iter().flatten().collect())
+    }
+
+    fn long_batch_one_by_one(
+        &mut self,
+        reads: &[WinmonRead],
+        mut replies: Vec<Option<LongWinmon>>,
+        what: &'static str,
+    ) -> Result<Vec<LongWinmon>> {
+        for (read, slot) in reads.iter().zip(replies.iter_mut()) {
+            if slot.is_none() {
+                *slot = Some(self.long_one(read.clone(), what)?);
+            }
+        }
+        Ok(replies.into_iter().flatten().collect())
+    }
+
+    fn long_one(&mut self, read: WinmonRead, what: &'static str) -> Result<LongWinmon> {
+        let mut replies = self.long_batch(std::slice::from_ref(&read), what)?;
+        replies.pop().ok_or(Error::Timeout(what))
+    }
+
+    pub fn detect_winmon_mode(&mut self) -> Result<WinmonMode> {
+        let reply = match self.long_one(WinmonRead::SoftwareVersion, "software version") {
+            Ok(reply) => reply,
+            Err(Error::Timeout(_)) => {
+                self.mode = WinmonMode::Short;
+                return Ok(self.mode);
+            }
+            Err(e) => return Err(e),
+        };
+        self.mode = if reply.code == wreply::VERSION_PART0 && reply.data.len() >= 4 {
+            WinmonMode::Long
+        } else {
+            WinmonMode::Short
+        };
+        Ok(self.mode)
+    }
+
     pub fn mk2_version(&mut self) -> Result<Mk2Version> {
-        self.exchange(&request::version(), "version", |f| match Reply::parse(f) {
+        let version = self.exchange(&request::version(), "version", |f| match Reply::parse(f) {
             Reply::Version(v) => Some(v),
             _ => None,
-        })
+        })?;
+        self.mk2_firmware = Some(version.version);
+        Ok(version)
     }
 
     pub fn select_address(&mut self, address: u8) -> Result<u8> {
@@ -253,11 +364,19 @@ impl<L: Link> Mk2<L> {
     }
 
     pub fn device_version(&mut self) -> Result<u32> {
-        let low = self.winmon(&request::software_version_part0(), "software version", 1)?;
-        let low = find(&low, wreply::VERSION_PART0, "software version part 0")?;
-        let high = self.winmon(&request::software_version_part1(), "software version", 1)?;
-        let high = find(&high, wreply::VERSION_PART1, "software version part 1")?;
-        let version = device_version(low.value(), high.value());
+        let version = if self.mode == WinmonMode::Long {
+            let reply = self.long_one(WinmonRead::SoftwareVersion, "software version")?;
+            match (reply.code, reply.u16_at(0), reply.u16_at(1)) {
+                (wreply::VERSION_PART0, Some(low), Some(high)) => device_version(low, high),
+                _ => return Err(long_unexpected("software version", &reply)),
+            }
+        } else {
+            let low = self.winmon(&request::software_version_part0(), "software version", 1)?;
+            let low = find(&low, wreply::VERSION_PART0, "software version part 0")?;
+            let high = self.winmon(&request::software_version_part1(), "software version", 1)?;
+            let high = find(&high, wreply::VERSION_PART1, "software version part 1")?;
+            device_version(low.value(), high.value())
+        };
         if let Some(address) = self.address {
             self.firmware.insert(address, version);
         }
@@ -265,12 +384,29 @@ impl<L: Link> Mk2<L> {
     }
 
     pub fn device_state(&mut self) -> Result<DeviceState> {
+        if self.mode == WinmonMode::Long {
+            let reply = self.long_one(WinmonRead::DeviceState, "device state")?;
+            return match (reply.code, reply.data.as_slice()) {
+                (wreply::DEVICE_STATE, [state, sub_state, ..]) => {
+                    Ok(DeviceState { state: *state, sub_state: *sub_state })
+                }
+                _ => Err(long_unexpected("device state", &reply)),
+            };
+        }
         let frames = self.winmon(&request::device_state_inquiry(), "device state", 1)?;
         let w = find(&frames, wreply::DEVICE_STATE, "device state")?;
         Ok(DeviceState { state: w.info[0], sub_state: w.info[1] })
     }
 
     pub fn ram_var_info(&mut self, id: u8) -> Result<Option<RamVarInfo>> {
+        if self.mode == WinmonMode::Long {
+            let reply = self.long_one(WinmonRead::RamVarInfo(id), "RAM var info")?;
+            let info = long_ram_var_info(&reply)?;
+            if let Some(info) = info {
+                self.ram_scales.insert(id, info);
+            }
+            return Ok(info);
+        }
         let frames = self.winmon(&request::ram_var_info(id), "RAM var info", 2)?;
         let sc = find(&frames, wreply::RAM_SCALE, "RAM var scale")?.value();
         let Some(_) = RamVarInfo::from_raw(sc, 0) else {
@@ -285,6 +421,9 @@ impl<L: Link> Mk2<L> {
     }
 
     pub fn read_ram_var_raw(&mut self, id: u8) -> Result<u16> {
+        if self.mode == WinmonMode::Long {
+            return Ok(self.read_ram_vars(&[id])?[0].1);
+        }
         let frames = self.winmon(&request::read_ram_var(id), "RAM var", 1)?;
         match frames.first() {
             Some(w) if w.code == wreply::RAM_READ_OK => Ok(w.value()),
@@ -305,13 +444,49 @@ impl<L: Link> Mk2<L> {
     }
 
     pub fn load_ram_scales(&mut self, ids: impl IntoIterator<Item = u8>) -> Result<()> {
+        let ids: Vec<u8> = ids.into_iter().collect();
+        if self.mode == WinmonMode::Long {
+            let replies =
+                self.long_reads(ids.iter().map(|id| WinmonRead::RamVarInfo(*id)), "RAM var info")?;
+            for (id, reply) in ids.iter().zip(replies) {
+                if let Some(info) = long_ram_var_info(&reply)? {
+                    self.ram_scales.insert(*id, info);
+                }
+            }
+            return Ok(());
+        }
         for id in ids {
             self.ram_var_info(id)?;
         }
         Ok(())
     }
 
+    pub fn read_ram_vars(&mut self, ids: &[u8]) -> Result<Vec<(u8, u16)>> {
+        if self.mode == WinmonMode::Short {
+            return ids.iter().map(|id| Ok((*id, self.read_ram_var_raw(*id)?))).collect();
+        }
+        let mut out = Vec::new();
+        for chunk in ids.chunks(MAX_RAM_IDS_PER_READ) {
+            let reply = self.long_one(WinmonRead::RamVars(chunk.to_vec()), "RAM vars")?;
+            let values = reply.values();
+            match reply.code {
+                wreply::RAM_READ_OK if values.len() >= chunk.len() => {
+                    out.extend(chunk.iter().copied().zip(values));
+                }
+                wreply::RAM_NOT_SUPPORTED => {
+                    return Err(Error::NotSupported("RAM variable", chunk[0].into()));
+                }
+                _ => return Err(long_unexpected("RamReadOK", &reply)),
+            }
+        }
+        Ok(out)
+    }
+
     pub fn setting_info(&mut self, id: u16) -> Result<Option<SettingInfo>> {
+        if self.mode == WinmonMode::Long {
+            let reply = self.long_one(WinmonRead::SettingInfo(id), "setting info")?;
+            return long_setting_info(&reply);
+        }
         let frames = self.winmon(&request::setting_info(id), "setting info", 5)?;
         let sc = find(&frames, wreply::SETTING_SCALE, "setting scale")?.signed();
         if sc == 0 {
@@ -328,6 +503,14 @@ impl<L: Link> Mk2<L> {
     }
 
     pub fn read_setting_raw(&mut self, id: u16) -> Result<u16> {
+        if self.mode == WinmonMode::Long {
+            let reply = self.long_one(WinmonRead::Setting(id), "setting")?;
+            return match (reply.code, reply.u16_at(0)) {
+                (wreply::SETTING_READ_OK, Some(v)) => Ok(v),
+                (wreply::SETTING_NOT_SUPPORTED, _) => Err(Error::NotSupported("setting", id)),
+                _ => Err(long_unexpected("SettingReadOK", &reply)),
+            };
+        }
         let frames = self.winmon(&request::read_setting(id), "setting", 1)?;
         match frames.first() {
             Some(w) if w.code == wreply::SETTING_READ_OK => Ok(w.value()),
@@ -343,6 +526,89 @@ impl<L: Link> Mk2<L> {
         let info = self.setting_info(id)?.ok_or(Error::NotSupported("setting", id))?;
         let raw = self.read_setting_raw(id)?;
         Ok(SettingReading { id, raw, info })
+    }
+
+    pub fn read_settings(&mut self, ids: &[u16]) -> Result<Vec<SettingReading>> {
+        if self.mode == WinmonMode::Long {
+            return self.read_settings_long(ids);
+        }
+        let mut readings = Vec::new();
+        for &id in ids {
+            match self.read_setting(id) {
+                Ok(reading) => readings.push(reading),
+                Err(Error::NotSupported(..)) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(readings)
+    }
+
+    fn read_settings_long(&mut self, ids: &[u16]) -> Result<Vec<SettingReading>> {
+        let infos =
+            self.long_reads(ids.iter().map(|id| WinmonRead::SettingInfo(*id)), "setting info")?;
+        let mut supported = Vec::new();
+        for (id, reply) in ids.iter().zip(&infos) {
+            if let Some(info) = long_setting_info(reply)? {
+                supported.push((*id, info));
+            }
+        }
+        let values =
+            self.long_reads(supported.iter().map(|(id, _)| WinmonRead::Setting(*id)), "setting")?;
+        let mut readings = Vec::new();
+        for ((id, info), value) in supported.into_iter().zip(&values) {
+            match value.code {
+                wreply::SETTING_READ_OK => {
+                    let raw = value.u16_at(0).ok_or_else(|| long_unexpected("setting", value))?;
+                    readings.push(SettingReading { id, raw, info });
+                }
+                wreply::SETTING_NOT_SUPPORTED => {}
+                _ => return Err(long_unexpected("SettingReadOK", value)),
+            }
+        }
+        Ok(readings)
+    }
+
+    fn long_reads(
+        &mut self,
+        reads: impl IntoIterator<Item = WinmonRead>,
+        what: &'static str,
+    ) -> Result<Vec<LongWinmon>> {
+        let reads: Vec<WinmonRead> = reads.into_iter().collect();
+        let mut replies = Vec::with_capacity(reads.len());
+        for chunk in reads.chunks(Tag::ALL.len()) {
+            replies.extend(self.long_batch(chunk, what)?);
+        }
+        Ok(replies)
+    }
+
+    pub fn take_ram_snapshot(&mut self, ids: &[u8]) -> Result<()> {
+        let frame = request::take_snapshot(ids)
+            .ok_or(Error::NotSupported("snapshot of RAM variable count", ids.len() as u16))?;
+        self.send(&frame)?;
+        self.ram_snapshot_ids = ids.to_vec();
+        Ok(())
+    }
+
+    pub fn read_ram_snapshot(&mut self) -> Result<RamSnapshot> {
+        let reply = if self.mode == WinmonMode::Long {
+            self.long_one(WinmonRead::Snapshot, "snapshot")?
+        } else {
+            self.send(&request::read_snapshot())?;
+            let timeout = self.link.timeout();
+            self.receive("snapshot", timeout, |f| {
+                let (code, data) = f.data().split_first()?;
+                (f.is_mk2() && f.command() == Some(b'W')).then(|| LongWinmon {
+                    tag: Tag::X,
+                    code: *code,
+                    data: data.to_vec(),
+                })
+            })?
+        };
+        if reply.code != wreply::SNAPSHOT {
+            return Err(long_unexpected("snapshot", &reply));
+        }
+        let ids = std::mem::take(&mut self.ram_snapshot_ids);
+        Ok(RamSnapshot { values: ids.into_iter().zip(reply.values()).collect() })
     }
 
     pub fn provide_snapshot(
@@ -377,14 +643,62 @@ impl<L: Link> Mk2<L> {
         if state_allows_write(state) { Ok(()) } else { Err(WriteError::DeviceNotReady(state)) }
     }
 
+    fn gate(&self) -> std::result::Result<u8, WriteError> {
+        let address = self.session_address()?;
+        if self.snapshot.is_none() {
+            return Err(WriteError::NoSnapshot);
+        }
+        Ok(address)
+    }
+
     pub fn write_setting(
         &mut self,
         id: u16,
         value: u16,
     ) -> std::result::Result<Written, WriteError> {
+        self.write_setting_with(id, value, Method::Pair)
+    }
+
+    pub fn write_setting_via_id(
+        &mut self,
+        id: u16,
+        value: u16,
+        ram_only: bool,
+    ) -> std::result::Result<Written, WriteError> {
+        self.write_setting_with(id, value, Method::ViaId { ram_only })
+    }
+
+    pub fn write_ram_var_via_id(
+        &mut self,
+        id: u8,
+        value: u16,
+    ) -> std::result::Result<Written, WriteError> {
+        self.write_ram_var_with(id, value, Method::ViaId { ram_only: false })
+    }
+
+    fn check_method(
+        &self,
+        address: u8,
+        plan: &WritePlan,
+        method: Method,
+    ) -> std::result::Result<(), WriteError> {
+        if let Method::ViaId { ram_only } = method {
+            let firmware = self.firmware.get(&address).copied().unwrap_or(0);
+            ViaIdPlan::new(plan.clone(), self.mode, firmware, ram_only)?;
+        }
+        Ok(())
+    }
+
+    fn write_setting_with(
+        &mut self,
+        id: u16,
+        value: u16,
+        method: Method,
+    ) -> std::result::Result<Written, WriteError> {
         let address = self.session_address()?;
         let current = self.read_setting(id)?;
         let plan = WritePlan::setting(table(), id, value, current.raw, Some(&current.info))?;
+        self.check_method(address, &plan, method)?;
         let target = plan.target();
         let in_snapshot = self
             .snapshot
@@ -396,13 +710,22 @@ impl<L: Link> Mk2<L> {
             return Err(WriteError::NotRead(target));
         }
         self.check_state()?;
-        self.apply(address, plan.with_previous(current.raw))
+        self.apply(address, plan.with_previous(current.raw), method)
     }
 
     pub fn write_ram_var(
         &mut self,
         id: u8,
         value: u16,
+    ) -> std::result::Result<Written, WriteError> {
+        self.write_ram_var_with(id, value, Method::Pair)
+    }
+
+    fn write_ram_var_with(
+        &mut self,
+        id: u8,
+        value: u16,
+        method: Method,
     ) -> std::result::Result<Written, WriteError> {
         let address = self.session_address()?;
         let info = match self.ram_scales.get(id) {
@@ -411,17 +734,74 @@ impl<L: Link> Mk2<L> {
         };
         let previous = self.read_ram_var_raw(id)?;
         let plan = WritePlan::ram_var(table(), id, value, info.as_ref())?;
+        self.check_method(address, &plan, method)?;
         if self.snapshot.is_none() {
             return Err(WriteError::NoSnapshot);
         }
         self.check_state()?;
-        self.apply(address, plan.with_previous(previous))
+        self.apply(address, plan.with_previous(previous), method)
     }
 
-    fn apply(&mut self, address: u8, plan: WritePlan) -> std::result::Result<Written, WriteError> {
+    pub fn reset_devices(&mut self, long_address: u32) -> std::result::Result<(), WriteError> {
+        let address = self.gate()?;
+        let unlocked = unlock(address, Grant::Reset(long_address));
+        let frame =
+            crate::write::reset_devices(&unlocked, long_address).ok_or(WriteError::WrongTarget)?;
+        self.send(&frame)?;
+        Ok(())
+    }
+
+    pub fn send_bol(&mut self, limits: &BolLimits) -> std::result::Result<BolLimits, WriteError> {
+        let address = self.gate()?;
+        let mk2 = self.mk2_firmware.ok_or(WriteError::NotIdentified)?;
+        let firmware = self.firmware.get(&address).copied().unwrap_or(0);
+        if !bol_supported(mk2, firmware) {
+            return Err(Refusal::BolNotSupported { mk2, firmware }.into());
+        }
+        if !limits.fits() || limits.timed_out {
+            return Err(Refusal::BolValueTooWide.into());
+        }
+        let unlocked = unlock(address, Grant::Bol);
+        let frame = crate::write::send_bol(&unlocked, limits).ok_or(WriteError::WrongTarget)?;
+        let timeout = self.link.timeout();
+        self.send(&frame)?;
+        Ok(self.receive("BOL response", timeout, |f| match Reply::parse(f) {
+            Reply::Bol(b) => Some(b),
+            _ => None,
+        })?)
+    }
+
+    pub fn send_panel_state(&mut self, state: &PanelState) -> std::result::Result<(), WriteError> {
+        let address = self.gate()?;
+        if state.data().is_none() {
+            return Err(Refusal::ReservedPanelFlag.into());
+        }
+        let unlocked = unlock(address, Grant::PanelState);
+        let frame =
+            crate::write::send_panel_state(&unlocked, state).ok_or(WriteError::WrongTarget)?;
+        self.exchange(&frame, "panel state", |f| match Reply::parse(f) {
+            Reply::State => Some(()),
+            _ => None,
+        })?;
+        if let crate::special::CurrentLimit::DeciAmps { ext: Some(ext), .. } = state.limit {
+            self.mode = if ext.flags_ext0 & crate::special::panel_ext_flags::SHORT_WINMON == 0 {
+                WinmonMode::Long
+            } else {
+                WinmonMode::Short
+            };
+        }
+        Ok(())
+    }
+
+    fn apply(
+        &mut self,
+        address: u8,
+        plan: WritePlan,
+        method: Method,
+    ) -> std::result::Result<Written, WriteError> {
         let target = plan.target();
         let previous = plan.previous().unwrap_or(0);
-        let outcome = self.send_plan(address, &plan);
+        let outcome = self.send_plan(address, &plan, method);
         let read_back = self.read_target(target);
         let cause = match (&outcome, &read_back) {
             (Ok(()), Ok(v)) if *v == plan.value() => {
@@ -435,7 +815,7 @@ impl<L: Link> Mk2<L> {
         let restore = if found == Some(previous) {
             Restore::NotNeeded
         } else {
-            self.restore(address, &plan, previous)
+            self.restore(address, &plan, previous, method)
         };
         Err(WriteError::Failed(Box::new(WriteFailure {
             target,
@@ -447,9 +827,9 @@ impl<L: Link> Mk2<L> {
         })))
     }
 
-    fn restore(&mut self, address: u8, plan: &WritePlan, previous: u16) -> Restore {
+    fn restore(&mut self, address: u8, plan: &WritePlan, previous: u16, method: Method) -> Restore {
         let undo = plan.restoring(previous);
-        if let Err(c) = self.send_plan(address, &undo) {
+        if let Err(c) = self.send_plan(address, &undo, method) {
             return Restore::Failed(c.to_string());
         }
         match self.read_target(plan.target()) {
@@ -470,32 +850,44 @@ impl<L: Link> Mk2<L> {
         &mut self,
         address: u8,
         plan: &WritePlan,
+        method: Method,
     ) -> std::result::Result<(), FailureCause> {
-        let proof = SessionProof::issue(address, plan.target());
-        let unlocked = Unlocked::for_session(&proof);
-        let frames = match plan.target() {
-            Target::Setting(_) => crate::write::write_setting(&unlocked, plan),
-            Target::RamVar(_) => crate::write::write_ram_var(&unlocked, plan),
-        }
-        .ok_or_else(|| FailureCause::NoAcknowledge("plan and command do not match".into()))?;
+        let unlocked = unlock(address, Grant::Write(plan.target()));
         let ok = match plan.target() {
             Target::Setting(_) => wreply::SETTING_WRITE_OK,
             Target::RamVar(_) => wreply::RAM_WRITE_OK,
         };
+        let mismatch = || FailureCause::NoAcknowledge("plan and command do not match".into());
+        let acknowledged =
+            |code: u8| [ok, wreply::UNKNOWN_COMMAND, wreply::ACCESS_LEVEL_REQUIRED].contains(&code);
+        let timeout = self.link.timeout();
+        if let Method::ViaId { ram_only } = method {
+            let firmware = self.firmware.get(&address).copied().unwrap_or(0);
+            let via = ViaIdPlan::new(plan.clone(), self.mode, firmware, ram_only)
+                .map_err(|r| FailureCause::NoAcknowledge(r.to_string()))?;
+            let tag = self.take_tag();
+            let frame = crate::write::write_via_id(&unlocked, &via, tag).ok_or_else(mismatch)?;
+            self.send(&frame).map_err(|e| FailureCause::NoAcknowledge(e.to_string()))?;
+            let code = self
+                .receive("write acknowledge", timeout, |f| {
+                    LongWinmon::parse(f).filter(|r| r.tag == tag).map(|r| r.code)
+                })
+                .map_err(|e| FailureCause::NoAcknowledge(e.to_string()))?;
+            return if code == ok { Ok(()) } else { Err(FailureCause::Rejected(code)) };
+        }
+        let frames = match plan.target() {
+            Target::Setting(_) => crate::write::write_setting(&unlocked, plan),
+            Target::RamVar(_) => crate::write::write_ram_var(&unlocked, plan),
+        }
+        .ok_or_else(mismatch)?;
         let [select, data] = frames;
         self.send(&select).map_err(|e| FailureCause::NoAcknowledge(e.to_string()))?;
         self.send(&data).map_err(|e| FailureCause::NoAcknowledge(e.to_string()))?;
-        let timeout = self.link.timeout();
         let code = self
             .receive("write acknowledge", timeout, |f| match Reply::parse(f) {
-                Reply::Winmon { frames, .. } => frames
-                    .iter()
-                    .find(|w| {
-                        w.code == ok
-                            || w.code == wreply::UNKNOWN_COMMAND
-                            || w.code == wreply::ACCESS_LEVEL_REQUIRED
-                    })
-                    .map(|w| w.code),
+                Reply::Winmon { tag: b'W', frames } => {
+                    frames.iter().find(|w| acknowledged(w.code)).map(|w| w.code)
+                }
                 _ => None,
             })
             .map_err(|e| FailureCause::NoAcknowledge(e.to_string()))?;
@@ -526,6 +918,50 @@ impl<L: Link> Mk2<L> {
         }
         Ok(found)
     }
+}
+
+fn unlock(address: u8, grant: Grant) -> Unlocked {
+    let proof = SessionProof::issue(address, grant);
+    Unlocked::for_session(&proof)
+}
+
+fn long_unexpected(expected: &'static str, reply: &LongWinmon) -> Error {
+    let mut data = vec![reply.code];
+    data.extend(&reply.data);
+    Error::Unexpected { expected, got: Box::new(Frame::mk2(reply.tag.upper(), &data)) }
+}
+
+fn long_ram_var_info(reply: &LongWinmon) -> Result<Option<RamVarInfo>> {
+    if reply.code != wreply::RAM_SCALE {
+        return Err(long_unexpected("RAM var scale", reply));
+    }
+    let sc = reply.u16_at(0).unwrap_or(0);
+    if sc == 0 {
+        return Ok(None);
+    }
+    let offset = reply.u16_at(1).ok_or_else(|| long_unexpected("RAM var offset", reply))?;
+    Ok(RamVarInfo::from_raw(sc, offset))
+}
+
+fn long_setting_info(reply: &LongWinmon) -> Result<Option<SettingInfo>> {
+    match reply.code {
+        wreply::SETTING_READ_OK | wreply::SETTING_NOT_SUPPORTED => return Ok(None),
+        wreply::SETTING_SCALE => {}
+        _ => return Err(long_unexpected("setting info", reply)),
+    }
+    let sc = reply.u16_at(0).unwrap_or(0) as i16;
+    if sc == 0 {
+        return Ok(None);
+    }
+    let field = |i: usize| reply.u16_at(i).ok_or_else(|| long_unexpected("setting info", reply));
+    Ok(Some(SettingInfo {
+        sc,
+        offset: field(1)? as i16,
+        default: field(2)?,
+        minimum: field(3)?,
+        maximum: field(4)?,
+        access_level: reply.data.get(10).copied(),
+    }))
 }
 
 fn is_terminal(w: &WFrame) -> bool {

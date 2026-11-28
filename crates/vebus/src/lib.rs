@@ -6,6 +6,7 @@ pub mod link;
 pub mod rvms;
 pub mod scale;
 pub mod sim;
+pub mod special;
 pub mod table;
 pub mod transcript;
 pub mod write;

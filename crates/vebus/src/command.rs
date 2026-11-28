@@ -18,6 +18,10 @@ pub const FRAME_BOL: u8 = 0x3C;
 pub const FRAME_PANEL: u8 = 0x40;
 pub const FRAME_MASTER_MULTI_LED: u8 = 0x41;
 
+pub const FRAME_TYPE_SNAPSHOT: u8 = 6;
+pub const FRAME_TYPE_RESET: u8 = 8;
+pub const FRAME_TYPE_BOL: u8 = 9;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum WCommand {
@@ -55,6 +59,122 @@ pub mod wreply {
     pub const DEVICE_STATE: u8 = 0x94;
     pub const SNAPSHOT: u8 = 0x99;
     pub const ACCESS_LEVEL_REQUIRED: u8 = 0x9B;
+}
+
+pub const MAX_RAM_IDS_PER_READ: usize = 6;
+pub const MAX_SNAPSHOT_IDS: usize = 6;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WinmonMode {
+    #[default]
+    Short,
+    Long,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tag {
+    X,
+    Y,
+    Z,
+}
+
+impl Tag {
+    pub const ALL: [Tag; 3] = [Tag::X, Tag::Y, Tag::Z];
+
+    pub fn upper(self) -> u8 {
+        match self {
+            Tag::X => b'X',
+            Tag::Y => b'Y',
+            Tag::Z => b'Z',
+        }
+    }
+
+    pub fn lower(self) -> u8 {
+        self.upper().to_ascii_lowercase()
+    }
+
+    pub fn next(self) -> Tag {
+        match self {
+            Tag::X => Tag::Y,
+            Tag::Y => Tag::Z,
+            Tag::Z => Tag::X,
+        }
+    }
+
+    pub fn from_byte(byte: u8) -> Option<Tag> {
+        match byte.to_ascii_uppercase() {
+            b'X' => Some(Tag::X),
+            b'Y' => Some(Tag::Y),
+            b'Z' => Some(Tag::Z),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WinmonRead {
+    SoftwareVersion,
+    DeviceState,
+    RamVars(Vec<u8>),
+    Setting(u16),
+    SettingInfo(u16),
+    RamVarInfo(u8),
+    Snapshot,
+}
+
+impl WinmonRead {
+    pub fn payload(&self) -> Vec<u8> {
+        match self {
+            WinmonRead::SoftwareVersion => vec![WCommand::SendSoftwareVersionPart0 as u8, 0, 0],
+            WinmonRead::DeviceState => vec![WCommand::GetSetDeviceState as u8, 0, 0],
+            WinmonRead::RamVars(ids) => {
+                let mut out = vec![WCommand::ReadRamVar as u8];
+                out.extend(ids.iter().take(MAX_RAM_IDS_PER_READ));
+                out
+            }
+            WinmonRead::Setting(id) => {
+                let [lo, hi] = id.to_le_bytes();
+                vec![WCommand::ReadSetting as u8, lo, hi]
+            }
+            WinmonRead::SettingInfo(id) => {
+                let [lo, hi] = id.to_le_bytes();
+                vec![WCommand::GetSettingInfo as u8, lo, hi]
+            }
+            WinmonRead::RamVarInfo(id) => vec![WCommand::GetRamVarInfo as u8, *id, 0],
+            WinmonRead::Snapshot => vec![WCommand::ReadSnapShot as u8],
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LongWinmon {
+    pub tag: Tag,
+    pub code: u8,
+    pub data: Vec<u8>,
+}
+
+impl LongWinmon {
+    pub fn parse(frame: &Frame) -> Option<LongWinmon> {
+        if !frame.is_mk2() {
+            return None;
+        }
+        let tag = frame.command().filter(u8::is_ascii_uppercase).and_then(Tag::from_byte)?;
+        let (code, data) = frame.data().split_first()?;
+        Some(LongWinmon { tag, code: *code, data: data.to_vec() })
+    }
+
+    pub fn u16_at(&self, index: usize) -> Option<u16> {
+        let at = index * 2;
+        Some(u16::from_le_bytes([*self.data.get(at)?, *self.data.get(at + 1)?]))
+    }
+
+    pub fn values(&self) -> Vec<u16> {
+        self.data.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)).collect()
+    }
+
+    pub fn is_long(&self) -> bool {
+        self.data.len() > 2
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +219,29 @@ pub mod request {
 
     pub(crate) fn winmon(command: WCommand, info0: u8, info1: u8) -> Frame {
         Frame::mk2(CMD_WINMON, &[command as u8, info0, info1])
+    }
+
+    pub fn long(tag: Tag, read: &WinmonRead) -> Frame {
+        Frame::mk2(tag.upper(), &read.payload())
+    }
+
+    pub fn long_to(tag: Tag, read: &WinmonRead, address: u8) -> Frame {
+        let mut data = read.payload();
+        data.push(address);
+        Frame::mk2(tag.lower(), &data)
+    }
+
+    pub fn read_snapshot() -> Frame {
+        winmon(WCommand::ReadSnapShot, 0, 0)
+    }
+
+    pub fn take_snapshot(ids: &[u8]) -> Option<Frame> {
+        if ids.is_empty() || ids.len() > MAX_SNAPSHOT_IDS {
+            return None;
+        }
+        let mut data = vec![FRAME_TYPE_SNAPSHOT];
+        data.extend_from_slice(ids);
+        Some(Frame::mk2(CMD_FRAME, &data))
     }
 
     pub fn software_version_part0() -> Frame {
@@ -222,6 +365,8 @@ pub enum Reply {
     State,
     Info(crate::info::InfoFrame),
     MasterMultiLed(crate::info::MasterMultiLed),
+    Bol(crate::special::BolLimits),
+    Panel(crate::special::PanelFrame),
     Other(Frame),
 }
 
@@ -260,6 +405,8 @@ impl Reply {
                 Some(FRAME_MASTER_MULTI_LED) => {
                     crate::info::MasterMultiLed::parse(data).map(Reply::MasterMultiLed)
                 }
+                Some(FRAME_BOL) => crate::special::BolLimits::parse(data).map(Reply::Bol),
+                Some(FRAME_PANEL) => crate::special::PanelFrame::parse(data).map(Reply::Panel),
                 _ => None,
             }
         };
