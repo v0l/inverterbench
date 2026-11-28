@@ -77,7 +77,8 @@ pub fn sources(family: Family, ports: &[String]) -> Vec<(Source, String)> {
     };
     #[cfg(feature = "writes")]
     if family == Family::VeBus {
-        for how in [Misbehaviour::DropWrite, Misbehaviour::WrongReadBack, Misbehaviour::SilentMidWrite]
+        for how in
+            [Misbehaviour::DropWrite, Misbehaviour::WrongReadBack, Misbehaviour::SilentMidWrite]
         {
             options.push((
                 Source::SimulatorFaulty(how),
@@ -339,7 +340,12 @@ fn poll_all(target: &mut dyn Target, addresses: &[u8], out: &Outbox) -> device::
 }
 
 #[cfg(feature = "writes")]
-fn accept_snapshot(target: &mut dyn Target, receipt: SnapshotReceipt, policy: Policy, out: &Outbox) {
+fn accept_snapshot(
+    target: &mut dyn Target,
+    receipt: SnapshotReceipt,
+    policy: Policy,
+    out: &Outbox,
+) {
     if !policy.writes {
         return out.send(Event::SnapshotRefused("writes are not allowed on this link".into()));
     }
@@ -360,7 +366,8 @@ fn perform_write(
     policy: Policy,
     out: &Outbox,
 ) -> device::Result<()> {
-    let refuse = |why: &str| Event::WriteDone { address, id, result: Err(format!("refused: {why}")) };
+    let refuse =
+        |why: &str| Event::WriteDone { address, id, result: Err(format!("refused: {why}")) };
     if !policy.writes {
         out.send(refuse("writes are not allowed on this link"));
         return Ok(());

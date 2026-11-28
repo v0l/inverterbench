@@ -89,8 +89,9 @@ impl HexFrame {
         if body.len() < 3 {
             return Err(HexError::Empty);
         }
-        let digits: Vec<u8> = body.iter().map(|c| nibble(*c)).collect::<Option<_>>().ok_or(HexError::NotHex)?;
-        if (digits.len() - 1) % 2 != 0 {
+        let digits: Vec<u8> =
+            body.iter().map(|c| nibble(*c)).collect::<Option<_>>().ok_or(HexError::NotHex)?;
+        if !(digits.len() - 1).is_multiple_of(2) {
             return Err(HexError::OddLength);
         }
         let command = digits[0];

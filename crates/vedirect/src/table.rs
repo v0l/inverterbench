@@ -235,7 +235,8 @@ pub fn parse_pid(text: &str) -> Option<u16> {
 
 impl FieldDef {
     pub fn decimals(&self) -> usize {
-        self.decimals.unwrap_or_else(|| device::setting::decimals(device::setting::scale_of(self.scale)))
+        self.decimals
+            .unwrap_or_else(|| device::setting::decimals(device::setting::scale_of(self.scale)))
     }
 
     pub fn is_primary(&self, kind: ProductKind) -> bool {

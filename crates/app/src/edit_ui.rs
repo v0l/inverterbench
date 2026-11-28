@@ -42,8 +42,9 @@ impl App {
                             .find(|d| d.address() == *address)
                             .and_then(|d| d.settings.iter().find(|r| r.id == *id))
                             .and_then(|s| vebus::session::reading(s).ok());
-                        let value = reading
-                            .map_or(done.read_back.to_string(), |r| edit::shown(&r, done.read_back));
+                        let value = reading.map_or(done.read_back.to_string(), |r| {
+                            edit::shown(&r, done.read_back)
+                        });
                         (true, format!("device {address} {name}: written, read back {value}"))
                     }
                     Err(text) => (false, format!("device {address} {name}: {text}")),
@@ -64,11 +65,7 @@ impl App {
             return;
         }
         if self.shown_family != device::Family::VeBus {
-            note(
-                ui,
-                "Read only: VE.Direct settings are shown, never written to the device.",
-                WARN,
-            );
+            note(ui, "Read only: VE.Direct settings are shown, never written to the device.", WARN);
             return;
         }
         let offered = self.edit_offered();
@@ -371,7 +368,8 @@ impl App {
         let target = devices
             .iter()
             .map(|a| {
-                let fw = self.devices.iter().find(|d| d.address() == *a).map_or(0, |d| d.firmware());
+                let fw =
+                    self.devices.iter().find(|d| d.address() == *a).map_or(0, |d| d.firmware());
                 format!("device {a} firmware {fw}")
             })
             .collect::<Vec<_>>()

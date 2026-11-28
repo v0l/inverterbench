@@ -57,7 +57,11 @@ fn setting_row(setting: &Setting) -> Shown {
         )
     } else {
         let range = if setting.contains(setting.raw) { None } else { Some("outside range".into()) };
-        (limit(setting, setting.minimum), limit(setting, setting.maximum), range.into_iter().collect())
+        (
+            limit(setting, setting.minimum),
+            limit(setting, setting.maximum),
+            range.into_iter().collect(),
+        )
     };
     if !setting.writable {
         notes.push("read only on the device".to_string());

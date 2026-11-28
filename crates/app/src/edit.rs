@@ -150,7 +150,10 @@ pub fn restore_plan(devices: &[(u8, u32, &[SettingReading])], snapshot: &Snapsho
     let mut items = Vec::new();
     let mut skipped = Vec::new();
     if snapshot.family != device::Family::VeBus {
-        skipped.push(format!("the snapshot is {}, only VE.Bus can be written", snapshot.family.name()));
+        skipped.push(format!(
+            "the snapshot is {}, only VE.Bus can be written",
+            snapshot.family.name()
+        ));
         return RestorePlan { items, skipped };
     }
     for saved in &snapshot.devices {
@@ -193,9 +196,7 @@ pub fn receipt(path: PathBuf, snapshot: &Snapshot) -> SnapshotReceipt {
         .devices
         .iter()
         .flat_map(|d| {
-            d.settings
-                .iter()
-                .filter_map(|s| Some(((d.address, s.id), u16::try_from(s.raw).ok()?)))
+            d.settings.iter().filter_map(|s| Some(((d.address, s.id), u16::try_from(s.raw).ok()?)))
         })
         .collect();
     SnapshotReceipt { path, settings }

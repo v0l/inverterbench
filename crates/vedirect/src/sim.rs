@@ -128,7 +128,7 @@ impl SimDevice {
             ("MON", "0"),
         ]);
         let mut registers = ints(&[
-            (0x0101, 0x0000_01),
+            (0x0101, 0x01),
             (0x0120, 86_400),
             (0xED8D, 2620),
             (0xED8F, 0),
@@ -329,10 +329,9 @@ impl SimVeDirect {
         match HexFrame::parse(line) {
             Ok(frame) => self.handle(frame),
             Err(HexError::NoColon) => {}
-            Err(_) => self.reply(HexFrame::new(
-                response::ERROR,
-                &crate::hex::FRAME_ERROR.to_le_bytes(),
-            )),
+            Err(_) => {
+                self.reply(HexFrame::new(response::ERROR, &crate::hex::FRAME_ERROR.to_le_bytes()))
+            }
         }
         if !self.hex_seen {
             self.hex_seen = true;
@@ -345,24 +344,39 @@ impl SimVeDirect {
     fn register_reply(&self, id: u16) -> RegisterReply {
         match self.device.encode(id) {
             Some(value) => RegisterReply { id, flags: RegisterFlags(0), value },
-            None => RegisterReply { id, flags: RegisterFlags(RegisterFlags::UNKNOWN_ID), value: Vec::new() },
+            None => RegisterReply {
+                id,
+                flags: RegisterFlags(RegisterFlags::UNKNOWN_ID),
+                value: Vec::new(),
+            },
         }
     }
 
     fn handle_set(&mut self, id: u16, value: &[u8]) -> RegisterReply {
         self.sets.push((id, value.to_vec()));
         let Some(def) = self.device.set().and_then(|s| s.register(id)) else {
-            return RegisterReply { id, flags: RegisterFlags(RegisterFlags::UNKNOWN_ID), value: Vec::new() };
+            return RegisterReply {
+                id,
+                flags: RegisterFlags(RegisterFlags::UNKNOWN_ID),
+                value: Vec::new(),
+            };
         };
         if !self.device.registers.contains_key(&id) {
-            return RegisterReply { id, flags: RegisterFlags(RegisterFlags::UNKNOWN_ID), value: Vec::new() };
+            return RegisterReply {
+                id,
+                flags: RegisterFlags(RegisterFlags::UNKNOWN_ID),
+                value: Vec::new(),
+            };
         }
         let current = self.register_reply(id);
         if !def.writable {
             return RegisterReply { flags: RegisterFlags(RegisterFlags::NOT_SUPPORTED), ..current };
         }
         let Ok(RegisterValue::Int(raw)) = def.decode(value) else {
-            return RegisterReply { flags: RegisterFlags(RegisterFlags::PARAMETER_ERROR), ..current };
+            return RegisterReply {
+                flags: RegisterFlags(RegisterFlags::PARAMETER_ERROR),
+                ..current
+            };
         };
         if let Some((lo, hi)) = self.device.ranges.get(&id).copied()
             && !(lo..=hi).contains(&raw)

@@ -1,5 +1,5 @@
 use vedirect::hex::{
-    self, Firmware, FirmwareKind, HexError, HexFrame, Reply, RegisterFlags, RegisterReply, request,
+    self, Firmware, FirmwareKind, HexError, HexFrame, RegisterFlags, RegisterReply, Reply, request,
 };
 
 fn frame(text: &str) -> HexFrame {

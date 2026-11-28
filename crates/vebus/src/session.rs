@@ -196,7 +196,11 @@ impl<L: Link> VeBus<L> {
             Reading::new("ac in current", amount(ac.map(|a| a.mains_current), 1, "A"), false),
             Reading::new("ac out", amount(ac.map(|a| a.inverter_voltage), 1, "V"), false),
             Reading::new("ac out current", amount(ac.map(|a| a.inverter_current), 1, "A"), false),
-            Reading::new("frequency", amount(dc.and_then(|d| d.inverter_frequency), 1, "Hz"), false),
+            Reading::new(
+                "frequency",
+                amount(dc.and_then(|d| d.inverter_frequency), 1, "Hz"),
+                false,
+            ),
             Reading::new(
                 "mains frequency",
                 amount(ac.and_then(|a| a.mains_frequency), 1, "Hz"),

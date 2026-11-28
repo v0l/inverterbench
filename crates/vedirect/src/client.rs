@@ -237,11 +237,7 @@ impl<L: device::Link> VeDirect<L> {
             Reply::Get(g) if g.id == id => Some(g.clone()),
             _ => None,
         })?;
-        if reply.flags.ok() {
-            Ok(reply)
-        } else {
-            Err(Error::Refused { id, flags: reply.flags })
-        }
+        if reply.flags.ok() { Ok(reply) } else { Err(Error::Refused { id, flags: reply.flags }) }
     }
 
     pub fn get_value(&mut self, def: &RegisterDef) -> Result<RegisterValue> {
@@ -280,8 +276,7 @@ impl<L: device::Link> VeDirect<L> {
     }
 
     fn get_text(&mut self, kind: Option<ProductKind>, id: u16) -> Result<Option<String>> {
-        let Some(def) = kind.and_then(|k| table().registers(k)).and_then(|s| s.register(id))
-        else {
+        let Some(def) = kind.and_then(|k| table().registers(k)).and_then(|s| s.register(id)) else {
             return Ok(None);
         };
         Ok(match Self::soft(self.get_value(def))? {
@@ -328,8 +323,7 @@ impl<L: device::Link> VeDirect<L> {
 
     pub fn read_settings(&mut self) -> Result<Vec<Setting>> {
         let found = self.find()?;
-        let (Some(set), true) = (found.kind().and_then(|k| table().registers(k)), found.hex)
-        else {
+        let (Some(set), true) = (found.kind().and_then(|k| table().registers(k)), found.hex) else {
             return Ok(Vec::new());
         };
         let mut out = Vec::new();
@@ -407,7 +401,9 @@ pub fn live_from_block(block: &Block, kind: Option<ProductKind>) -> Live {
 
 fn group(set: &RegisterSet, key: &str) -> Group {
     match set.group(key) {
-        Some((rank, g)) => Group { rank: rank as u16, title: g.title.clone(), reference: String::new() },
+        Some((rank, g)) => {
+            Group { rank: rank as u16, title: g.title.clone(), reference: String::new() }
+        }
         None => Group { rank: u16::MAX, title: key.to_string(), reference: String::new() },
     }
 }
@@ -445,8 +441,13 @@ pub struct VeDirectCatalog;
 pub static CATALOG: VeDirectCatalog = VeDirectCatalog;
 
 impl device::Catalog for VeDirectCatalog {
-    fn restore(&self, device: &DeviceRecord, stored: &Setting) -> std::result::Result<Setting, String> {
-        let pid = device.product_id.ok_or("a VE.Direct device in the snapshot has no product_id")?;
+    fn restore(
+        &self,
+        device: &DeviceRecord,
+        stored: &Setting,
+    ) -> std::result::Result<Setting, String> {
+        let pid =
+            device.product_id.ok_or("a VE.Direct device in the snapshot has no product_id")?;
         let product = u16::try_from(pid)
             .ok()
             .and_then(|id| table().product(id))

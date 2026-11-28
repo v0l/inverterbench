@@ -464,7 +464,8 @@ impl App {
                     } else {
                         Key::new(f.name()).outline(VALUE)
                     };
-                    if ui.add(key.enabled(self.connection.is_none())).clicked() {
+                    let free = self.connection.is_none() || f == family;
+                    if ui.add(key.enabled(free)).clicked() {
                         family = f;
                     }
                 }

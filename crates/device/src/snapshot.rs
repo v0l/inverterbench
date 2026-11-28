@@ -94,9 +94,11 @@ impl Snapshot {
     pub fn identity(&self) -> Identity {
         Identity {
             family: self.family,
-            interface: self.interface.clone().zip(self.interface_firmware).map(
-                |(name, firmware)| crate::Interface { name, firmware },
-            ),
+            interface: self
+                .interface
+                .clone()
+                .zip(self.interface_firmware)
+                .map(|(name, firmware)| crate::Interface { name, firmware }),
             units: self.devices.iter().map(DeviceRecord::unit).collect(),
         }
     }
@@ -105,7 +107,10 @@ impl Snapshot {
         toml::to_string(self).map_err(|e| e.to_string())
     }
 
-    pub fn parse(text: &str, catalog: impl Fn(Family) -> &'static dyn Catalog) -> Result<Snapshot, String> {
+    pub fn parse(
+        text: &str,
+        catalog: impl Fn(Family) -> &'static dyn Catalog,
+    ) -> Result<Snapshot, String> {
         let mut snapshot: Snapshot = toml::from_str(text).map_err(|e| e.to_string())?;
         if snapshot.format != FORMAT {
             return Err(format!("not a settings snapshot: format is {:?}", snapshot.format));

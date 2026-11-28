@@ -86,9 +86,11 @@ fn an_unknown_setting_is_refused() {
 
 #[test]
 fn a_vedirect_scale_that_differs_from_the_table_is_refused() {
-    let text = vedirect_example()
-        .replacen("scale = -10", "scale = -100", 1)
-        .replacen("value = 15.0", "value = 1.5", 1);
+    let text = vedirect_example().replacen("scale = -10", "scale = -100", 1).replacen(
+        "value = 15.0",
+        "value = 1.5",
+        1,
+    );
     assert!(parse(&text).unwrap_err().contains("differ from the table"));
 }
 

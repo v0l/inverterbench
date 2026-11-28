@@ -156,7 +156,8 @@ fn the_settings_table_has_the_rows_the_device_reports() {
 #[test]
 fn flags_9_10_and_12_carry_the_not_promoted_badge() {
     let mut h = connected([1280.0, 4000.0]);
-    let group = rows::groups(h.state().settings()).into_iter().find(|g| g.title == "flags").unwrap();
+    let group =
+        rows::groups(h.state().settings()).into_iter().find(|g| g.title == "flags").unwrap();
     let flags = rows::rows(h.state().settings(), &group, "");
     let not_promoted: Vec<u8> = flags
         .iter()
