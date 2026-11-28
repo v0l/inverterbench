@@ -169,6 +169,7 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
         include_str!("../src/rvms.rs"),
         include_str!("../src/scale.rs"),
         include_str!("../src/sim.rs"),
+        include_str!("../src/special.rs"),
         include_str!("../src/table.rs"),
         include_str!("../src/transcript.rs"),
         include_str!("../src/write.rs"),
@@ -189,5 +190,5 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
     assert_eq!(src.matches("SessionProof::issue(").count(), 1, "one place issues a proof");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = std::fs::read_dir(dir).unwrap().count();
-    assert_eq!(files, 12, "a new source file must be added to this check");
+    assert_eq!(files, 13, "a new source file must be added to this check");
 }

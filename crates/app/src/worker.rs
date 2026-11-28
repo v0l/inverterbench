@@ -240,6 +240,9 @@ fn session<L: Link>(
 ) -> Result<(), Error> {
     let version = mk2.mk2_version()?;
     let addresses = mk2.discover()?;
+    if !addresses.is_empty() {
+        mk2.detect_winmon_mode()?;
+    }
     let mut devices = Vec::new();
     for &address in &addresses {
         mk2.select_address(address)?;
@@ -285,15 +288,8 @@ fn read_all_settings<L: Link>(
 }
 
 pub fn read_settings<L: Link>(mk2: &mut Mk2<L>) -> Result<Vec<SettingReading>, Error> {
-    let mut readings = Vec::new();
-    for def in &table().settings {
-        match mk2.read_setting(def.id) {
-            Ok(reading) => readings.push(reading),
-            Err(Error::NotSupported(..)) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(readings)
+    let ids: Vec<u16> = table().settings.iter().map(|def| def.id).collect();
+    mk2.read_settings(&ids)
 }
 
 fn poll_all<L: Link>(mk2: &mut Mk2<L>, addresses: &[u8], out: &Outbox) -> Result<(), Error> {

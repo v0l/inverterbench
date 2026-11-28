@@ -1,11 +1,18 @@
 use crate::command::{
-    CMD_ADDRESS, CMD_FRAME, CMD_LED, CMD_RESET, CMD_STATE, CMD_VERSION, CMD_WINMON, FRAME_INFO,
-    FRAME_MASTER_MULTI_LED, MAX_ADDRESS, NO_ADDRESS, WCommand, wreply,
+    CMD_ADDRESS, CMD_FRAME, CMD_LED, CMD_RESET, CMD_STATE, CMD_VERSION, CMD_WINMON, FRAME_BOL,
+    FRAME_INFO, FRAME_MASTER_MULTI_LED, FRAME_PANEL, FRAME_TYPE_BOL, FRAME_TYPE_RESET,
+    FRAME_TYPE_SNAPSHOT, MAX_ADDRESS, MAX_SNAPSHOT_IDS, NO_ADDRESS, Tag, WCommand, WinmonMode,
+    wreply,
 };
 use crate::frame::{Decoder, Frame};
 use crate::link::{DEFAULT_TIMEOUT, Link};
 use crate::scale::SettingInfo;
+use crate::special::{
+    BolLimits, CurrentLimit, PanelState, bol_supported, panel_ext_flags, panel_flags,
+    reset_long_address,
+};
 use crate::transcript::Exchange;
+use crate::write::via_id_flags;
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::time::Duration;
@@ -57,6 +64,24 @@ pub struct SimMulti {
     selected: Option<Selected>,
     misbehaviour: Option<(Misbehaviour, bool)>,
     applied: Vec<(u8, u16, u16)>,
+    mode: WinmonMode,
+    append_led: bool,
+    forward_panel: bool,
+    reorder: bool,
+    round_trips: usize,
+    bytes_sent: usize,
+    bytes_received: usize,
+    snapshots: BTreeMap<u8, Vec<u16>>,
+    resets: Vec<u32>,
+    bol: Option<BolLimits>,
+    panel_states: Vec<PanelState>,
+    pub panel_frame: Option<Vec<u8>>,
+}
+
+enum Answer {
+    Short(Vec<(u8, u16)>),
+    Long(u8, Vec<u8>),
+    Silent,
 }
 
 fn setting(sc: i16, offset: i16, default: u16, minimum: u16, maximum: u16) -> SettingInfo {
@@ -206,7 +231,71 @@ impl SimMulti {
             selected: None,
             misbehaviour: None,
             applied: Vec::new(),
+            mode: WinmonMode::Short,
+            append_led: false,
+            forward_panel: false,
+            reorder: false,
+            round_trips: 0,
+            bytes_sent: 0,
+            bytes_received: 0,
+            snapshots: BTreeMap::new(),
+            resets: Vec::new(),
+            bol: None,
+            panel_states: Vec::new(),
+            panel_frame: None,
         }
+    }
+
+    pub fn with_mode(mut self, mode: WinmonMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    pub fn with_reordered_replies(mut self) -> Self {
+        self.reorder = true;
+        self
+    }
+
+    pub fn mode(&self) -> WinmonMode {
+        self.mode
+    }
+
+    pub fn round_trips(&self) -> usize {
+        self.round_trips
+    }
+
+    pub fn bytes_sent(&self) -> usize {
+        self.bytes_sent
+    }
+
+    pub fn bytes_received(&self) -> usize {
+        self.bytes_received
+    }
+
+    pub fn reset_counters(&mut self) {
+        self.round_trips = 0;
+        self.bytes_sent = 0;
+        self.bytes_received = 0;
+    }
+
+    pub fn resets(&self) -> &[u32] {
+        &self.resets
+    }
+
+    pub fn bol(&self) -> Option<&BolLimits> {
+        self.bol.as_ref()
+    }
+
+    pub fn panel_states(&self) -> &[PanelState] {
+        &self.panel_states
+    }
+
+    pub fn appends_led(&self) -> bool {
+        self.append_led
+    }
+
+    pub fn snapshot_of(&self, address: u8) -> Option<&[u16]> {
+        self.snapshots.get(&address).map(Vec::as_slice)
     }
 
     pub fn misbehaving(mut self, how: Misbehaviour) -> Self {
@@ -242,22 +331,26 @@ impl SimMulti {
         }
     }
 
-    fn handle_write_data(&mut self, value: u16) {
+    fn write_data(&mut self, value: u16) -> Answer {
         let Some(selected) = self.selected.take() else {
-            return self.send_winmon(&[(wreply::UNKNOWN_COMMAND, 0)]);
+            return Answer::Short(vec![(wreply::UNKNOWN_COMMAND, 0)]);
         };
         let address = self.address;
+        self.store(address, selected, value)
+    }
+
+    fn store(&mut self, address: u8, selected: Selected, value: u16) -> Answer {
         let how = self.take_misbehaviour();
         if how == Some(Misbehaviour::SilentMidWrite) {
-            return;
+            return Answer::Silent;
         }
         let Some(device) = self.devices.get_mut(&address) else {
-            return;
+            return Answer::Silent;
         };
         match selected {
             Selected::Setting(id) => {
                 if !Self::writable(device, id, value) {
-                    return self.send_winmon(&[(wreply::UNKNOWN_COMMAND, 0)]);
+                    return Answer::Short(vec![(wreply::UNKNOWN_COMMAND, 0)]);
                 }
                 let stored = match how {
                     Some(Misbehaviour::DropWrite) => None,
@@ -268,11 +361,11 @@ impl SimMulti {
                     device.settings.insert(id, stored);
                     self.applied.push((address, id, stored));
                 }
-                self.send_winmon(&[(wreply::SETTING_WRITE_OK, 0)]);
+                Answer::Short(vec![(wreply::SETTING_WRITE_OK, 0)])
             }
             Selected::RamVar(id) => {
                 if !device.ram.contains_key(&id) {
-                    return self.send_winmon(&[(wreply::UNKNOWN_COMMAND, 0)]);
+                    return Answer::Short(vec![(wreply::UNKNOWN_COMMAND, 0)]);
                 }
                 match how {
                     Some(Misbehaviour::DropWrite) => {}
@@ -283,7 +376,7 @@ impl SimMulti {
                         device.ram.insert(id, value);
                     }
                 }
-                self.send_winmon(&[(wreply::RAM_WRITE_OK, 0)]);
+                Answer::Short(vec![(wreply::RAM_WRITE_OK, 0)])
             }
         }
     }
@@ -310,17 +403,22 @@ impl SimMulti {
     }
 
     fn send(&mut self, frame: Frame) {
+        let frame = if self.append_led && frame.is_mk2() && frame.led.is_none() {
+            frame.with_led(self.system.led_on, self.system.led_blink)
+        } else {
+            frame
+        };
         let bytes = frame.encode().expect("simulator frames fit");
         self.output.extend(bytes);
     }
 
-    fn send_winmon(&mut self, frames: &[(u8, u16)]) {
+    fn send_tagged(&mut self, tag: u8, frames: &[(u8, u16)]) {
         for group in frames.chunks(3) {
             let data: Vec<u8> = group
                 .iter()
                 .flat_map(|(code, v)| [*code, v.to_le_bytes()[0], v.to_le_bytes()[1]])
                 .collect();
-            self.send(Frame::mk2(CMD_WINMON, &data));
+            self.send(Frame::mk2(tag, &data));
         }
     }
 
@@ -348,15 +446,65 @@ impl SimMulti {
             Some(CMD_LED) => {
                 self.send(Frame::mk2(CMD_LED, &[self.system.led_on, self.system.led_blink]))
             }
-            Some(CMD_FRAME) => self.handle_f(&data),
+            Some(CMD_FRAME) => self.handle_f(&frame, &data),
             Some(CMD_WINMON) => self.handle_w(&frame, &data),
-            Some(CMD_STATE) => self.write_attempts.push(frame),
-            Some(CMD_RESET) => self.address = NO_ADDRESS,
+            Some(tag) if Tag::from_byte(tag).is_some() => self.handle_tagged(&frame, tag, &data),
+            Some(CMD_STATE) => self.handle_s(&frame, &data),
+            Some(CMD_RESET) => {
+                self.address = NO_ADDRESS;
+                self.append_led = false;
+                self.forward_panel = false;
+            }
             _ => {}
         }
     }
 
-    fn handle_f(&mut self, data: &[u8]) {
+    fn handle_s(&mut self, frame: &Frame, data: &[u8]) {
+        self.write_attempts.push(frame.clone());
+        let Some(state) = PanelState::parse(data) else {
+            return;
+        };
+        self.panel_states.push(state);
+        self.append_led = state.flags & panel_flags::APPEND_LED != 0;
+        self.forward_panel = state.flags & panel_flags::FORWARD_PANEL_FRAMES != 0;
+        if let CurrentLimit::DeciAmps { ext: Some(ext), .. } = state.limit {
+            self.mode = if ext.flags_ext0 & panel_ext_flags::SHORT_WINMON == 0 {
+                WinmonMode::Long
+            } else {
+                WinmonMode::Short
+            };
+        }
+        self.send(Frame::mk2(CMD_STATE, &[]));
+        if self.forward_panel
+            && let Some(panel) = self.panel_frame.clone()
+        {
+            self.send(Frame::vebus(FRAME_PANEL, &panel));
+        }
+    }
+
+    fn take_snapshot(&mut self, ids: &[u8]) {
+        if ids.is_empty() || ids.len() > MAX_SNAPSHOT_IDS {
+            return;
+        }
+        for (address, device) in &self.devices {
+            let values = ids.iter().map(|id| device.ram.get(id).copied().unwrap_or(0)).collect();
+            self.snapshots.insert(*address, values);
+        }
+    }
+
+    fn handle_bol(&mut self, data: &[u8]) {
+        let firmware = self.devices.values().map(|d| d.firmware).min().unwrap_or(0);
+        if !bol_supported(self.system.mk2_version, firmware) {
+            return;
+        }
+        let Some(limits) = BolLimits::parse(data) else {
+            return;
+        };
+        self.bol = Some(limits);
+        self.send(Frame::vebus(FRAME_BOL, &limits.data()));
+    }
+
+    fn handle_f(&mut self, frame: &Frame, data: &[u8]) {
         match data.first().copied() {
             Some(0) => {
                 let info = self.system.dc_info.clone();
@@ -371,7 +519,147 @@ impl SimMulti {
                 let led = self.system.master_multi_led.clone();
                 self.send(Frame::vebus(FRAME_MASTER_MULTI_LED, &led));
             }
+            Some(FRAME_TYPE_SNAPSHOT) => self.take_snapshot(&data[1..]),
+            Some(FRAME_TYPE_RESET) => {
+                self.write_attempts.push(frame.clone());
+                if let Some(long_address) = reset_long_address(data) {
+                    self.resets.push(long_address);
+                    self.snapshots.clear();
+                    self.bol = None;
+                }
+            }
+            Some(FRAME_TYPE_BOL) => {
+                self.write_attempts.push(frame.clone());
+                self.handle_bol(&data[1..]);
+            }
             _ => self.write_attempts.push(Frame::mk2(CMD_FRAME, data)),
+        }
+    }
+
+    fn handle_tagged(&mut self, frame: &Frame, tag: u8, data: &[u8]) {
+        let (address, payload) = if tag.is_ascii_lowercase() {
+            match data.split_last() {
+                Some((address, payload)) => (*address, payload),
+                None => return,
+            }
+        } else {
+            (self.address, data)
+        };
+        let reply = tag.to_ascii_uppercase();
+        let answer = self.answer(frame, address, payload);
+        self.emit(reply, answer);
+    }
+
+    fn emit(&mut self, tag: u8, answer: Answer) {
+        match answer {
+            Answer::Short(frames) => self.send_tagged(tag, &frames),
+            Answer::Long(code, bytes) => {
+                let mut out = vec![code];
+                out.extend(bytes);
+                self.send(Frame::mk2(tag, &out));
+            }
+            Answer::Silent => {}
+        }
+    }
+
+    fn answer(&mut self, frame: &Frame, address: u8, payload: &[u8]) -> Answer {
+        let Some(device) = self.devices.get(&address).cloned() else {
+            return Answer::Silent;
+        };
+        let Some((&code, args)) = payload.split_first() else {
+            return Answer::Silent;
+        };
+        if self.mode == WinmonMode::Short {
+            let [info0, info1] = [args.first(), args.get(1)].map(|b| b.copied().unwrap_or(0));
+            let saved = std::mem::replace(&mut self.address, address);
+            let answer = self.short_answer(&device, frame, code, info0, info1);
+            self.address = saved;
+            return answer;
+        }
+        let arg = |i: usize| args.get(i).copied().unwrap_or(0);
+        let id = u16::from_le_bytes([arg(0), arg(1)]);
+        let long = |code: u8, values: &[u16]| {
+            Answer::Long(code, values.iter().flat_map(|v| v.to_le_bytes()).collect())
+        };
+        match code {
+            c if c == WCommand::SendSoftwareVersionPart0 as u8 => {
+                let mut bytes = device.firmware.to_le_bytes().to_vec();
+                bytes.extend([0, 0]);
+                Answer::Long(wreply::VERSION_PART0, bytes)
+            }
+            c if c == WCommand::GetSetDeviceState as u8 && arg(0) == 0 => {
+                Answer::Long(wreply::DEVICE_STATE, vec![device.state, device.sub_state])
+            }
+            c if c == WCommand::ReadRamVar as u8 => {
+                let ids = &args[..args.len().min(crate::command::MAX_RAM_IDS_PER_READ)];
+                let values: Option<Vec<u16>> =
+                    ids.iter().map(|id| device.ram.get(id).copied()).collect();
+                match values {
+                    Some(values) if !values.is_empty() => long(wreply::RAM_READ_OK, &values),
+                    _ => long(wreply::RAM_NOT_SUPPORTED, &[0]),
+                }
+            }
+            c if c == WCommand::ReadSetting as u8 => match device.settings.get(&id) {
+                Some(v) => long(wreply::SETTING_READ_OK, &[*v]),
+                None => long(wreply::SETTING_NOT_SUPPORTED, &[0]),
+            },
+            c if c == WCommand::GetSettingInfo as u8 => match device.setting_info.get(&id) {
+                Some(info) => {
+                    let Answer::Long(code, mut bytes) = long(
+                        wreply::SETTING_SCALE,
+                        &[
+                            info.sc as u16,
+                            info.offset as u16,
+                            info.default,
+                            info.minimum,
+                            info.maximum,
+                        ],
+                    ) else {
+                        unreachable!()
+                    };
+                    bytes.push(info.access_level.unwrap_or(0));
+                    Answer::Long(code, bytes)
+                }
+                None => Answer::Long(wreply::SETTING_READ_OK, Vec::new()),
+            },
+            c if c == WCommand::GetRamVarInfo as u8 => match device.ram_info.get(&arg(0)) {
+                Some((sc, offset)) => long(wreply::RAM_SCALE, &[*sc, *offset]),
+                None => long(wreply::RAM_SCALE, &[0, 0]),
+            },
+            c if c == WCommand::ReadSnapShot as u8 => {
+                let values = self.snapshots.remove(&address).unwrap_or_default();
+                long(wreply::SNAPSHOT, &values)
+            }
+            c if c == WCommand::WriteViaId as u8 => {
+                self.write_attempts.push(frame.clone());
+                let flags = arg(0);
+                let value = u16::from_le_bytes([arg(2), arg(3)]);
+                let selected = if flags & via_id_flags::SETTING != 0 {
+                    Selected::Setting(u16::from(arg(1)))
+                } else {
+                    Selected::RamVar(arg(1))
+                };
+                let ram_only = flags & via_id_flags::RAM_ONLY != 0;
+                if ram_only && device.firmware % 1000 < crate::write::RAM_ONLY_MIN_FIRMWARE {
+                    return long(wreply::UNKNOWN_COMMAND, &[0]);
+                }
+                match self.store(address, selected, value) {
+                    Answer::Short(frames) => {
+                        let (code, _) = frames[0];
+                        Answer::Long(code, Vec::new())
+                    }
+                    other => other,
+                }
+            }
+            c if c == WCommand::WriteRamVar as u8
+                || c == WCommand::WriteSetting as u8
+                || c == WCommand::WriteData as u8
+                || c == WCommand::GetSetDeviceState as u8 =>
+            {
+                self.write_attempts.push(frame.clone());
+                long(wreply::UNKNOWN_COMMAND, &[0])
+            }
+            _ => long(wreply::UNKNOWN_COMMAND, &[0]),
         }
     }
 
@@ -381,69 +669,89 @@ impl SimMulti {
         };
         let [code, info0, info1] = match data {
             [c, a, b, ..] => [*c, *a, *b],
+            [c] => [*c, 0, 0],
             _ => return,
         };
+        let answer = self.short_answer(&device, frame, code, info0, info1);
+        self.emit(CMD_WINMON, answer);
+    }
+
+    fn short_answer(
+        &mut self,
+        device: &SimDevice,
+        frame: &Frame,
+        code: u8,
+        info0: u8,
+        info1: u8,
+    ) -> Answer {
         let id = u16::from_le_bytes([info0, info1]);
-        let unknown = [(wreply::UNKNOWN_COMMAND, 0u16)];
+        let one = |code: u8, value: u16| Answer::Short(vec![(code, value)]);
+        let unknown = one(wreply::UNKNOWN_COMMAND, 0);
         match code {
             c if c == WCommand::SendSoftwareVersionPart0 as u8 => {
-                self.send_winmon(&[(wreply::VERSION_PART0, device.firmware as u16)])
+                one(wreply::VERSION_PART0, device.firmware as u16)
             }
             c if c == WCommand::SendSoftwareVersionPart1 as u8 => {
-                self.send_winmon(&[(wreply::VERSION_PART1, (device.firmware >> 16) as u16)])
+                one(wreply::VERSION_PART1, (device.firmware >> 16) as u16)
             }
             c if c == WCommand::GetSetDeviceState as u8 => {
                 if info0 == 0 {
-                    self.send_winmon(&[(
-                        wreply::DEVICE_STATE,
-                        u16::from_le_bytes([device.state, device.sub_state]),
-                    )])
+                    one(wreply::DEVICE_STATE, u16::from_le_bytes([device.state, device.sub_state]))
                 } else {
                     self.write_attempts.push(frame.clone());
-                    self.send_winmon(&unknown)
+                    unknown
                 }
             }
             c if c == WCommand::ReadRamVar as u8 => match device.ram.get(&info0) {
-                Some(v) => self.send_winmon(&[(wreply::RAM_READ_OK, *v)]),
-                None => self.send_winmon(&[(wreply::RAM_NOT_SUPPORTED, 0)]),
+                Some(v) => one(wreply::RAM_READ_OK, *v),
+                None => one(wreply::RAM_NOT_SUPPORTED, 0),
             },
             c if c == WCommand::ReadSetting as u8 => match device.settings.get(&id) {
-                Some(v) => self.send_winmon(&[(wreply::SETTING_READ_OK, *v)]),
-                None => self.send_winmon(&[(wreply::SETTING_NOT_SUPPORTED, 0)]),
+                Some(v) => one(wreply::SETTING_READ_OK, *v),
+                None => one(wreply::SETTING_NOT_SUPPORTED, 0),
             },
             c if c == WCommand::GetRamVarInfo as u8 => match device.ram_info.get(&info0) {
                 Some((sc, offset)) => {
-                    self.send_winmon(&[(wreply::RAM_SCALE, *sc), (wreply::RAM_OFFSET, *offset)])
+                    Answer::Short(vec![(wreply::RAM_SCALE, *sc), (wreply::RAM_OFFSET, *offset)])
                 }
-                None => self.send_winmon(&[(wreply::RAM_SCALE, 0)]),
+                None => one(wreply::RAM_SCALE, 0),
             },
             c if c == WCommand::GetSettingInfo as u8 => match device.setting_info.get(&id) {
-                Some(info) => self.send_winmon(&[
+                Some(info) => Answer::Short(vec![
                     (wreply::SETTING_SCALE, info.sc as u16),
                     (wreply::SETTING_OFFSET, info.offset as u16),
                     (wreply::SETTING_DEFAULT, info.default),
                     (wreply::SETTING_MINIMUM, info.minimum),
                     (wreply::SETTING_MAXIMUM, info.maximum),
                 ]),
-                None => self.send_winmon(&[(wreply::SETTING_SCALE, 0)]),
+                None => one(wreply::SETTING_SCALE, 0),
             },
+            c if c == WCommand::ReadSnapShot as u8 => {
+                let values = self.snapshots.remove(&self.address).unwrap_or_default();
+                Answer::Long(
+                    wreply::SNAPSHOT,
+                    values.iter().flat_map(|v| v.to_le_bytes()).collect(),
+                )
+            }
             c if c == WCommand::WriteRamVar as u8 => {
                 self.write_attempts.push(frame.clone());
                 self.selected = Some(Selected::RamVar(info0));
+                Answer::Silent
             }
             c if c == WCommand::WriteSetting as u8 => {
                 self.write_attempts.push(frame.clone());
                 self.selected = Some(Selected::Setting(id));
+                Answer::Silent
             }
             c if c == WCommand::WriteData as u8 => {
                 self.write_attempts.push(frame.clone());
-                self.handle_write_data(id);
+                self.write_data(id)
             }
             c if c == WCommand::WriteViaId as u8 => {
                 self.write_attempts.push(frame.clone());
-                self.send_winmon(&unknown)
+                unknown
             }
-            _ => self.send_winmon(&unknown),
+            _ => unknown,
         }
     }
 }
@@ -459,8 +767,25 @@ impl Link for SimMulti {
 
     fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.input.push(bytes);
+        self.bytes_sent += bytes.len();
+        let before = self.output.len();
+        let mut answered = Vec::new();
+        let mut handled = false;
         while let Some(frame) = self.input.next_frame() {
+            handled = true;
+            let start = self.output.len();
             self.handle(frame);
+            answered.push(start..self.output.len());
+        }
+        if self.reorder && answered.len() > 1 {
+            let produced: Vec<u8> = self.output.drain(before..).collect();
+            for range in answered.into_iter().rev() {
+                self.output.extend(&produced[range.start - before..range.end - before]);
+            }
+        }
+        self.bytes_received += self.output.len() - before;
+        if handled {
+            self.round_trips += 1;
         }
         Ok(())
     }

@@ -1,37 +1,53 @@
-use crate::command::{CMD_WINMON, WCommand};
+use crate::command::{CMD_WINMON, Tag, WCommand, WinmonMode};
 use crate::frame::Frame;
 use crate::scale::{RamVarInfo, SettingInfo};
+use crate::special::{BolLimits, PanelState, bol_request, panel_state_request, reset_request};
 use crate::table::{FLAG_BITS_PER_SETTING, FlagStatus, Table};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grant {
+    Write(Target),
+    Reset(u32),
+    Bol,
+    PanelState,
+}
 
 #[derive(Debug)]
 pub struct Unlocked {
     _sealed: (),
-    target: Target,
+    grant: Grant,
 }
 
 #[derive(Debug)]
 pub struct SessionProof {
     address: u8,
-    target: Target,
+    grant: Grant,
 }
 
 impl SessionProof {
-    pub(crate) fn issue(address: u8, target: Target) -> SessionProof {
-        SessionProof { address, target }
+    pub(crate) fn issue(address: u8, grant: Grant) -> SessionProof {
+        SessionProof { address, grant }
     }
 
     pub fn address(&self) -> u8 {
         self.address
     }
 
-    pub fn target(&self) -> Target {
-        self.target
+    pub fn grant(&self) -> Grant {
+        self.grant
+    }
+
+    pub fn target(&self) -> Option<Target> {
+        match self.grant {
+            Grant::Write(target) => Some(target),
+            _ => None,
+        }
     }
 }
 
 impl Unlocked {
     pub fn for_session(proof: &SessionProof) -> Unlocked {
-        Unlocked { _sealed: (), target: proof.target }
+        Unlocked { _sealed: (), grant: proof.grant }
     }
 }
 
@@ -48,6 +64,12 @@ pub enum Refusal {
     UnsupportedFlag(u8),
     InconsistentInverseFlags { flag: u8, inverse: u8 },
     UnchangedValue(u16),
+    NeedsLongWinmon,
+    IdNotAddressable(u16),
+    RamOnlyNeedsFirmware(u32),
+    BolNotSupported { mk2: u32, firmware: u32 },
+    BolValueTooWide,
+    ReservedPanelFlag,
 }
 
 impl std::fmt::Display for Refusal {
@@ -78,6 +100,22 @@ impl std::fmt::Display for Refusal {
                 write!(f, "flag {flag} must hold the inverted value of flag {inverse}")
             }
             Refusal::UnchangedValue(id) => write!(f, "setting {id} already has this value"),
+            Refusal::NeedsLongWinmon => {
+                write!(f, "CommandWriteViaID needs the MK2 in Winmon mode 2 (long frames)")
+            }
+            Refusal::IdNotAddressable(id) => {
+                write!(f, "ID {id} does not fit the one byte ID of CommandWriteViaID")
+            }
+            Refusal::RamOnlyNeedsFirmware(v) => {
+                write!(f, "a RAM only write needs device firmware 412 or later, this is {v}")
+            }
+            Refusal::BolNotSupported { mk2, firmware } => write!(
+                f,
+                "battery operational limits need an MK3 at 203 or later and a Multi at 415 or \
+                 later, this is interface {mk2} and device {firmware}"
+            ),
+            Refusal::BolValueTooWide => write!(f, "a BOL current does not fit in 24 bits"),
+            Refusal::ReservedPanelFlag => write!(f, "a reserved panel state flag is set"),
         }
     }
 }
@@ -225,13 +263,91 @@ fn check_flags(
 }
 
 pub fn write_setting(unlocked: &Unlocked, plan: &WritePlan) -> Option<[Frame; 2]> {
-    (matches!(plan.target, Target::Setting(_)) && unlocked.target == plan.target)
+    (matches!(plan.target, Target::Setting(_)) && unlocked.grant == Grant::Write(plan.target))
         .then(|| plan.frames())
 }
 
 pub fn write_ram_var(unlocked: &Unlocked, plan: &WritePlan) -> Option<[Frame; 2]> {
-    (matches!(plan.target, Target::RamVar(_)) && unlocked.target == plan.target)
+    (matches!(plan.target, Target::RamVar(_)) && unlocked.grant == Grant::Write(plan.target))
         .then(|| plan.frames())
+}
+
+pub const RAM_ONLY_MIN_FIRMWARE: u32 = 412;
+
+pub mod via_id_flags {
+    pub const SETTING: u8 = 1 << 0;
+    pub const RAM_ONLY: u8 = 1 << 1;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ViaIdPlan {
+    plan: WritePlan,
+    id: u8,
+    ram_only: bool,
+}
+
+impl ViaIdPlan {
+    pub fn new(
+        plan: WritePlan,
+        mode: WinmonMode,
+        firmware: u32,
+        ram_only: bool,
+    ) -> Result<ViaIdPlan, Refusal> {
+        if mode != WinmonMode::Long {
+            return Err(Refusal::NeedsLongWinmon);
+        }
+        let wide = match plan.target {
+            Target::Setting(id) => id,
+            Target::RamVar(id) => u16::from(id),
+        };
+        let id = u8::try_from(wide).map_err(|_| Refusal::IdNotAddressable(wide))?;
+        if ram_only && firmware % 1000 < RAM_ONLY_MIN_FIRMWARE {
+            return Err(Refusal::RamOnlyNeedsFirmware(firmware));
+        }
+        Ok(ViaIdPlan { plan, id, ram_only })
+    }
+
+    pub fn plan(&self) -> &WritePlan {
+        &self.plan
+    }
+
+    pub fn flags(&self) -> u8 {
+        let mut flags = 0;
+        if matches!(self.plan.target, Target::Setting(_)) {
+            flags |= via_id_flags::SETTING;
+        }
+        if self.ram_only {
+            flags |= via_id_flags::RAM_ONLY;
+        }
+        flags
+    }
+
+    fn frame(&self, tag: Tag) -> Frame {
+        let [lo, hi] = self.plan.value.to_le_bytes();
+        Frame::mk2(tag.upper(), &[WCommand::WriteViaId as u8, self.flags(), self.id, lo, hi])
+    }
+}
+
+pub fn write_via_id(unlocked: &Unlocked, plan: &ViaIdPlan, tag: Tag) -> Option<Frame> {
+    (unlocked.grant == Grant::Write(plan.plan.target)).then(|| plan.frame(tag))
+}
+
+pub fn reset_devices(unlocked: &Unlocked, long_address: u32) -> Option<Frame> {
+    (unlocked.grant == Grant::Reset(long_address)).then(|| reset_request(long_address))
+}
+
+pub fn send_bol(unlocked: &Unlocked, limits: &BolLimits) -> Option<Frame> {
+    if unlocked.grant != Grant::Bol {
+        return None;
+    }
+    bol_request(limits)
+}
+
+pub fn send_panel_state(unlocked: &Unlocked, state: &PanelState) -> Option<Frame> {
+    if unlocked.grant != Grant::PanelState {
+        return None;
+    }
+    panel_state_request(state)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
