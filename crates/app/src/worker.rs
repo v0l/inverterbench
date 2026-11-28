@@ -180,7 +180,7 @@ fn open_link(source: &Source) -> Result<Box<dyn Link + Send>, String> {
             Ok(Box::new(sim))
         }
         #[cfg(feature = "serial")]
-        Source::Port(path) => vebus::link::serial::SerialLink::open(path)
+        Source::Port(path) => vebus::link::serial::open(path)
             .map(|l| Box::new(l) as Box<dyn Link + Send>)
             .map_err(|e| format!("could not open {path}: {e}")),
         #[cfg(not(feature = "serial"))]

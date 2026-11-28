@@ -1,0 +1,19 @@
+[package]
+name = "vedirect"
+description = "Victron VE.Direct: the text frames, the HEX protocol, register tables for MPPT and BMV, and a simulator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["serial"]
+serial = ["device/serial"]
+
+[dependencies]
+device = { path = "../device" }
+serde.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

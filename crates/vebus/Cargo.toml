@@ -8,11 +8,11 @@ license.workspace = true
 
 [features]
 default = ["serial"]
-serial = ["dep:serialport"]
+serial = ["device/serial"]
 
 [dependencies]
+device = { path = "../device" }
 serde.workspace = true
-serialport = { workspace = true, optional = true }
 toml.workspace = true
 
 [dev-dependencies]

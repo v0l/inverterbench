@@ -43,7 +43,7 @@ fn main() -> ExitCode {
         #[cfg(feature = "serial")]
         Source::Port(path) => {
             println!("link: {path} at {} baud, read-only", vebus::BAUD_RATE);
-            match vebus::link::serial::SerialLink::open(&path) {
+            match vebus::link::serial::open(&path) {
                 Ok(link) => probe(link),
                 Err(e) => Err(Error::Io(e)),
             }

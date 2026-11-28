@@ -574,6 +574,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "device"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serialport",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
 name = "dirs"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3751,9 +3760,19 @@ checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 name = "vebus"
 version = "0.1.0"
 dependencies = [
+ "device",
  "proptest",
  "serde",
- "serialport",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "vedirect"
+version = "0.1.0"
+dependencies = [
+ "device",
+ "proptest",
+ "serde",
  "toml 0.9.12+spec-1.1.0",
 ]
 
