@@ -9,7 +9,7 @@ pub struct SerialLink {
 }
 
 impl SerialLink {
-    pub fn open(path: &str, baud: u32) -> io::Result<Self> {
+    pub fn open(path: &str, baud: u32, rts: bool) -> io::Result<Self> {
         let mut port = serialport::new(path, baud)
             .data_bits(serialport::DataBits::Eight)
             .parity(serialport::Parity::None)
@@ -19,7 +19,9 @@ impl SerialLink {
             .open()
             .map_err(io::Error::other)?;
         port.write_data_terminal_ready(true).map_err(io::Error::other)?;
-        port.write_request_to_send(true).map_err(io::Error::other)?;
+        if rts {
+            port.write_request_to_send(true).map_err(io::Error::other)?;
+        }
         Ok(SerialLink { port })
     }
 

@@ -13,6 +13,6 @@ pub mod serial {
     pub use device::serial::SerialLink;
 
     pub fn open(path: &str) -> io::Result<SerialLink> {
-        SerialLink::open(path, BAUD_RATE)
+        SerialLink::open(path, BAUD_RATE, false)
     }
 }

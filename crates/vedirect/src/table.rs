@@ -142,6 +142,10 @@ pub struct RegisterDef {
     #[serde(default)]
     pub writable: bool,
     #[serde(default)]
+    pub primary: bool,
+    #[serde(default)]
+    pub state: bool,
+    #[serde(default)]
     pub format: RegisterFormat,
     #[serde(default)]
     pub minimum: Option<f64>,

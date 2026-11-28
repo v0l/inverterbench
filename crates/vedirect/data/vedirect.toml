@@ -520,6 +520,8 @@ name = "Device state"
 type = "un8"
 group = "control"
 role = "data"
+state = true
+primary = true
 choices = { "0" = "not charging", "2" = "fault", "3" = "bulk", "4" = "absorption", "5" = "float", "6" = "storage", "7" = "manual equalise", "245" = "wake up", "247" = "auto equalise", "250" = "blocked", "252" = "external control", "255" = "unavailable" }
 
 [[mppt.register]]
@@ -799,6 +801,7 @@ scale = 0.01
 unit = "kWh"
 group = "charger"
 role = "data"
+primary = true
 
 [[mppt.register]]
 id = 0xEDD2
@@ -859,6 +862,7 @@ scale = 0.01
 unit = "W"
 group = "panel"
 role = "data"
+primary = true
 
 [[mppt.register]]
 id = 0xEDBB
@@ -868,6 +872,7 @@ scale = 0.01
 unit = "V"
 group = "panel"
 role = "data"
+primary = true
 
 [[mppt.register]]
 id = 0xEDBD
@@ -1164,6 +1169,7 @@ scale = 0.01
 unit = "%"
 group = "monitor"
 role = "data"
+primary = true
 
 [[bmv.register]]
 id = 0x0FFE
@@ -1172,6 +1178,7 @@ type = "un16"
 unit = "min"
 group = "monitor"
 role = "data"
+choices = { "65535" = "infinite" }
 
 [[bmv.register]]
 id = 0xEDEC
