@@ -149,6 +149,16 @@ impl<L: Link> Mk2<L> {
         &self.unsolicited
     }
 
+    pub fn panel_frames(&self) -> Vec<crate::special::PanelFrame> {
+        self.unsolicited
+            .iter()
+            .filter_map(|f| match Reply::parse(f) {
+                Reply::Panel(p) => Some(p),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn send(&mut self, frame: &Frame) -> Result<()> {
         let bytes = frame.encode().map_err(io::Error::other)?;
         self.link.write(&bytes)?;

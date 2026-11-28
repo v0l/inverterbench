@@ -305,6 +305,25 @@ fn a_port_that_will_not_open_says_why() {
 }
 
 #[test]
+fn the_app_never_resets_sends_bol_or_panel_state() {
+    let src = concat!(
+        include_str!("../src/app.rs"),
+        include_str!("../src/edit.rs"),
+        include_str!("../src/edit_ui.rs"),
+        include_str!("../src/lib.rs"),
+        include_str!("../src/main.rs"),
+        include_str!("../src/rows.rs"),
+        include_str!("../src/snapshot.rs"),
+        include_str!("../src/worker.rs"),
+    );
+    for call in ["reset_devices", "send_bol", "send_panel_state", "via_id", "take_ram_snapshot"] {
+        assert!(!src.contains(call), "the app must not call {call}");
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    assert_eq!(std::fs::read_dir(dir).unwrap().count(), 8, "add a new source file to this check");
+}
+
+#[test]
 fn disconnect_stops_the_link() {
     let mut h = connected([1280.0, 800.0]);
     show_tab(&mut h, Tab::Connection);

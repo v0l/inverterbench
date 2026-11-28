@@ -247,7 +247,7 @@ impl PanelState {
             };
             CurrentLimit::DeciAmps { limit: u16::from_le_bytes([*a, *b]), ext }
         };
-        Some(PanelState { switch, limit, flags: *flags })
+        Some(PanelState { switch, limit, flags: flags & !panel_flags::ABSOLUTE_LIMIT })
     }
 }
 

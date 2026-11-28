@@ -528,6 +528,66 @@ mod tests {
     }
 
     #[test]
+    fn a_token_for_one_command_encodes_no_other() {
+        use crate::special::{BolLimits, CurrentLimit, PanelState, SwitchState};
+        let info = SettingInfo {
+            sc: -100,
+            offset: 0,
+            default: 2880,
+            minimum: 1900,
+            maximum: 3200,
+            access_level: None,
+        };
+        let plan = WritePlan::setting(table(), 2, 2840, 2880, Some(&info)).unwrap();
+        let via = ViaIdPlan::new(plan.clone(), WinmonMode::Long, 2_629_459, false).unwrap();
+        let limits = BolLimits { charge_voltage: Some(5600), ..Default::default() };
+        let panel = PanelState {
+            switch: SwitchState::On,
+            limit: CurrentLimit::Pot { value: 0xC0, scale: 0x10 },
+            flags: 1,
+        };
+        let grants = [
+            Grant::Write(Target::Setting(2)),
+            Grant::Write(Target::Setting(3)),
+            Grant::Reset(0),
+            Grant::Reset(7),
+            Grant::Bol,
+            Grant::PanelState,
+        ];
+        for grant in grants {
+            let token = Unlocked::for_session(&SessionProof::issue(0, grant));
+            let write = grant == Grant::Write(Target::Setting(2));
+            assert_eq!(write_setting(&token, &plan).is_some(), write, "{grant:?}");
+            assert_eq!(write_via_id(&token, &via, Tag::X).is_some(), write, "{grant:?}");
+            assert_eq!(reset_devices(&token, 0).is_some(), grant == Grant::Reset(0), "{grant:?}");
+            assert_eq!(send_bol(&token, &limits).is_some(), grant == Grant::Bol, "{grant:?}");
+            assert_eq!(
+                send_panel_state(&token, &panel).is_some(),
+                grant == Grant::PanelState,
+                "{grant:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn via_id_bytes_follow_7_3_11() {
+        let info = SettingInfo {
+            sc: -100,
+            offset: 0,
+            default: 2880,
+            minimum: 1900,
+            maximum: 3200,
+            access_level: None,
+        };
+        let plan = WritePlan::setting(table(), 2, 2840, 2880, Some(&info)).unwrap();
+        let via = ViaIdPlan::new(plan, WinmonMode::Long, 2_629_459, true).unwrap();
+        assert_eq!(
+            via.frame(Tag::X).encode().unwrap(),
+            vec![0x07, 0xFF, b'X', 0x37, 0x03, 0x02, 0x18, 0x0B, 0x43]
+        );
+    }
+
+    #[test]
     fn plan_frames_match_the_raw_encoder() {
         let info = SettingInfo {
             sc: -100,

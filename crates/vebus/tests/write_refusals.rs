@@ -160,7 +160,12 @@ fn a_table_without_the_flag_entries_treats_every_bit_as_unused() {
 
 #[test]
 fn nothing_in_the_crate_creates_an_unlocked_token() {
-    let src = concat!(
+    let write = include_str!("../src/write.rs");
+    assert_eq!(write.matches("#[cfg(test)]").count(), 1, "one test module, at the end");
+    let (write_production, write_tests) = write.split_once("#[cfg(test)]").unwrap();
+    assert!(write_tests.trim_start().starts_with("mod tests {"));
+    assert!(write_tests.trim_end().ends_with('}'));
+    let src = [
         include_str!("../src/client.rs"),
         include_str!("../src/command.rs"),
         include_str!("../src/frame.rs"),
@@ -172,10 +177,18 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
         include_str!("../src/special.rs"),
         include_str!("../src/table.rs"),
         include_str!("../src/transcript.rs"),
-        include_str!("../src/write.rs"),
+        write_production,
         include_str!("../src/lib.rs"),
         include_str!("../examples/probe.rs"),
-    );
+    ]
+    .concat();
+    for file in [
+        include_str!("../src/client.rs"),
+        include_str!("../src/sim.rs"),
+        include_str!("../src/special.rs"),
+    ] {
+        assert!(!file.contains("#[cfg(test)]"), "keep the guarded files free of test modules");
+    }
     assert_eq!(
         src.matches("_sealed").count(),
         2,
