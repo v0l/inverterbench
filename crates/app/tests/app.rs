@@ -327,7 +327,7 @@ fn overflow(h: &Harness<'_, App>, width: f32) -> Vec<String> {
 fn every_tab_fits_a_phone() {
     let (w, height) = (390.0, 844.0);
     let mut h = connected([w, height]);
-    for tab in [Tab::Connection, Tab::Device, Tab::Settings] {
+    for tab in [Tab::Connection, Tab::Device, Tab::Settings, Tab::Compare] {
         show_tab(&mut h, tab);
         let over = overflow(&h, w);
         assert!(over.is_empty(), "{tab:?} reaches past {w}:\n{}", over.join("\n"));
