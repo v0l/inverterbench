@@ -1,4 +1,5 @@
 pub mod app;
+pub mod diff;
 #[cfg(feature = "writes")]
 pub mod edit;
 #[cfg(feature = "writes")]

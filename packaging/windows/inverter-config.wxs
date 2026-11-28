@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="Inverter Config"
+      Manufacturer="v0l"
+      Version="$(var.Version)"
+      UpgradeCode="7b1e5a3c-52c4-4d0e-9c1f-3a8d6f2e4b90"
+      Scope="perMachine"
+      Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Inverter Config is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Inverter Config">
+        <Component Id="InverterConfigApp" Guid="e2a4c7d1-8b36-4f5a-a1d2-6c90b3f47e15">
+          <File Id="InverterConfigExe" Source="$(var.BinDir)\inverter-config.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="InverterConfigDocs" Guid="0d9f3b68-41a7-4e2c-b5c3-9e7a21d8f604">
+          <File Id="ReadmeMd" Source="README.md" KeyPath="yes" />
+          <File Id="LicenseTxt" Source="LICENSE" Name="LICENSE.txt" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="InverterConfigShortcut" Guid="53c8a0e2-97d4-4b1a-8f6e-2b4d7c19a3e8">
+        <Shortcut Id="InverterConfigShortcut" Name="Inverter Config" Target="[#InverterConfigExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\v0l\InverterConfig" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Inverter Config" Level="1">
+      <ComponentRef Id="InverterConfigApp" />
+      <ComponentRef Id="InverterConfigDocs" />
+      <ComponentRef Id="InverterConfigShortcut" />
+    </Feature>
+  </Package>
+</Wix>
