@@ -34,6 +34,19 @@ cargo run -p vebus --example probe -- --port /dev/ttyUSB0
 
 The probe only reads. The protocol reference is in `docs/victron/`.
 
+## Compare
+
+The compare tab takes two sides, each a snapshot, a VE Configure `.rvms` file or the live device, and
+lists the settings and flags that differ with both values. It is read only.
+
+## Releasing
+
+A release is a pushed `v*` tag that equals the workspace version and has a section in `CHANGELOG.md`.
+`.github/workflows/release.yml` builds tar.gz, zip, deb, dmg and msi, a source archive and
+`SHA256SUMS`. A manual run with a `tag` input builds without publishing. The repository has no remote
+yet, so the workflow has never run. Needs: a remote, then bump the version and the CHANGELOG, `cargo check
+--workspace --locked`, tag, push the tag. No app icon exists yet, so the dmg and msi carry none.
+
 ## Licence
 
 GPL-3.0-or-later.

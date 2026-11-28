@@ -824,7 +824,7 @@ pub fn live_readouts(live: &Live) -> Vec<(&'static str, String, Color32)> {
         ("ac out current", dash(ac.map(|a| a.inverter_current), 1, "A"), TRACE),
         ("frequency", dash(dc.and_then(|d| d.inverter_frequency), 1, "Hz"), TRACE),
         ("mains frequency", dash(ac.and_then(|a| a.mains_frequency), 1, "Hz"), TRACE),
-        ("input current limit", dash(limit, 1, "A"), READOUT),
+        ("input current limit", dash(limit, 1, "A"), TRACE),
     ]
 }
 
@@ -869,7 +869,7 @@ fn diff_table(ui: &mut Ui, found: &[Difference]) {
                         let width = |c: usize| DIFF_COLUMNS[c].1;
                         cell(p, r, at(0), width(0), &d.id, LEGEND);
                         let name = if flag { format!("  {}", d.name) } else { d.name.clone() };
-                        cell(p, r, at(1), width(1), &name, if flag { VALUE } else { READOUT });
+                        cell(p, r, at(1), width(1), &name, VALUE);
                         let none =
                             |s: &str| if s.is_empty() { "none".to_string() } else { s.to_string() };
                         cell(p, r, at(2), width(2), &none(&d.first), VALUE);
@@ -900,10 +900,10 @@ fn table(ui: &mut Ui, id: &str, shown: &[Shown]) {
                         let width = |c: usize| COLUMNS[c].1;
                         cell(p, r, at(0), width(0), &s.id, LEGEND);
                         let name = if flag { format!("  {}", s.name) } else { s.name.clone() };
-                        cell(p, r, at(1), width(1), &name, if flag { VALUE } else { READOUT });
+                        cell(p, r, at(1), width(1), &name, VALUE);
                         let value_tint = match s.on {
                             Some(false) => LEGEND,
-                            _ => READOUT,
+                            _ => TRACE,
                         };
                         cell(p, r, at(2), width(2), &s.value, value_tint);
                         cell(p, r, at(3), width(3), &s.min, VALUE);
