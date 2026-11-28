@@ -127,15 +127,8 @@ pub struct VeBus<L: Link> {
 }
 
 pub fn read_settings<L: Link>(mk2: &mut Mk2<L>) -> crate::client::Result<Vec<SettingReading>> {
-    let mut readings = Vec::new();
-    for def in &table().settings {
-        match mk2.read_setting(def.id) {
-            Ok(reading) => readings.push(reading),
-            Err(Error::NotSupported(..)) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(readings)
+    let ids: Vec<u16> = table().settings.iter().map(|def| def.id).collect();
+    mk2.read_settings(&ids)
 }
 
 fn soft<T>(r: crate::client::Result<T>) -> crate::client::Result<Option<T>> {
@@ -231,6 +224,9 @@ impl<L: Link> device::Device for VeBus<L> {
         }
         let version = self.mk2.mk2_version()?;
         let addresses = self.mk2.discover()?;
+        if !addresses.is_empty() {
+            self.mk2.detect_winmon_mode()?;
+        }
         let mut units = Vec::new();
         for &address in &addresses {
             self.mk2.select_address(address)?;

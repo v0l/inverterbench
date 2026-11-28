@@ -1,15 +1,16 @@
-use inverter_config::app::{App, Tab, run};
+use inverter_config::app::{App, Slot, Tab, run};
 use inverter_config::worker::Source;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str =
-    "usage: inverter-config [--sim | --sim-mppt | --sim-bmv] [--tab connection|device|settings] [--open <snapshot.toml>]
+const USAGE: &str = "usage: inverter-config [--sim | --sim-mppt | --sim-bmv] [--tab connection|device|settings|compare] [--open <snapshot.toml>]
   --sim       connect to the built-in VE.Bus simulator on start (never a real port)
   --sim-mppt  connect to the built-in VE.Direct MPPT simulator on start
   --sim-bmv   connect to the built-in VE.Direct BMV simulator on start
   --tab       the tab to show first
-  --open      open a settings snapshot for viewing";
+  --open      open a settings snapshot for viewing
+  --first, --second  a snapshot or .rvms file, or `live`, for the compare tab
+  --unit      the unit the compare tab shows";
 
 fn main() -> ExitCode {
     let mut app = App::new();
@@ -40,6 +41,23 @@ fn main() -> ExitCode {
             #[cfg(feature = "writes")]
             "--snapshot-dir" => match args.next() {
                 Some(p) => app.snapshot_dir = PathBuf::from(p),
+                None => return usage(),
+            },
+            "--first" | "--second" => {
+                let slot = if arg == "--first" { Slot::First } else { Slot::Second };
+                match args.next() {
+                    Some(p) if p == "live" => app.live_when_ready(slot),
+                    Some(p) => {
+                        if let Err(e) = app.load_side(slot, std::path::Path::new(&p)) {
+                            eprintln!("inverter-config: {e}");
+                            return ExitCode::FAILURE;
+                        }
+                    }
+                    None => return usage(),
+                }
+            }
+            "--unit" => match args.next().and_then(|n| n.parse().ok()) {
+                Some(n) => app.unit = n,
                 None => return usage(),
             },
             "-h" | "--help" => {

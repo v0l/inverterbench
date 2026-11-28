@@ -1,3 +1,4 @@
+use crate::diff::{self, Change, Difference};
 use crate::rows::{self, Badge, Kind, Shown};
 use crate::snapshot::{DeviceRecord, SUFFIX, Snapshot};
 use crate::worker::{self, Connection, Event, Source};
@@ -7,6 +8,7 @@ use egui_bench::prelude::*;
 use std::path::{Path, PathBuf};
 
 pub const NARROW: f32 = 600.0;
+const HEADER_NARROW: f32 = 800.0;
 const COLUMN: f32 = 98.0;
 const COLUMNS: [(&str, f32); 6] = [
     ("id", 64.0),
@@ -22,6 +24,7 @@ pub enum Tab {
     Connection,
     Device,
     Settings,
+    Compare,
 }
 
 impl Tab {
@@ -30,6 +33,7 @@ impl Tab {
             "connection" => Some(Tab::Connection),
             "device" => Some(Tab::Device),
             "settings" => Some(Tab::Settings),
+            "compare" => Some(Tab::Compare),
             _ => None,
         }
     }
@@ -74,6 +78,30 @@ impl Device {
 enum Picking {
     SaveTo,
     Open,
+    Compare(Slot),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot {
+    First,
+    Second,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Side {
+    pub label: String,
+    pub family: Family,
+    pub devices: Vec<Device>,
+}
+
+pub fn family_mismatch(first: Family, second: Family) -> String {
+    format!(
+        "These cannot be compared: the first side is {} and the second is {}. Pick two {} snapshots, or two {} ones.",
+        first.name(),
+        second.name(),
+        first.name(),
+        second.name()
+    )
 }
 
 pub struct App {
@@ -88,6 +116,10 @@ pub struct App {
     pub filter: String,
     pub notice: Option<(bool, String)>,
     pub snapshot_dir: PathBuf,
+    pub first: Option<Side>,
+    pub second: Option<Side>,
+    pub unit: usize,
+    live_slots: Vec<Slot>,
     #[cfg(feature = "writes")]
     pub edit: crate::edit::EditState,
     pub(crate) connection: Option<Connection>,
@@ -117,6 +149,10 @@ impl App {
             snapshot_dir: dirs::document_dir()
                 .or_else(dirs::home_dir)
                 .unwrap_or_else(|| PathBuf::from(".")),
+            first: None,
+            second: None,
+            unit: 0,
+            live_slots: Vec::new(),
             #[cfg(feature = "writes")]
             edit: crate::edit::EditState::new(),
             connection: None,
@@ -231,6 +267,78 @@ impl App {
     }
 
     pub fn open_snapshot(&mut self, path: &Path) -> Result<(), String> {
+        let (family, devices) = Self::load_devices(path)?;
+        self.disconnect();
+        self.devices = devices;
+        self.shown_family = family;
+        self.state = State::File(path.to_path_buf());
+        if let Some(dir) = path.parent() {
+            self.snapshot_dir = dir.to_path_buf();
+        }
+        Ok(())
+    }
+
+    pub fn live_when_ready(&mut self, slot: Slot) {
+        self.live_slots.push(slot);
+    }
+
+    fn fill_live_slots(&mut self) {
+        if self.live_slots.is_empty() {
+            return;
+        }
+        if let Some(side) = self.live_side() {
+            let unit = self.unit;
+            for slot in std::mem::take(&mut self.live_slots) {
+                self.set_side(slot, Some(side.clone()));
+            }
+            self.unit = unit;
+        }
+    }
+
+    pub fn live_side(&self) -> Option<Side> {
+        self.devices.iter().any(|d| !d.settings.is_empty()).then(|| Side {
+            label: match &self.state {
+                State::File(p) => p.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+                _ => format!("live {}", self.pick.label()),
+            },
+            family: self.shown_family,
+            devices: self.devices.clone(),
+        })
+    }
+
+    pub fn set_side(&mut self, slot: Slot, side: Option<Side>) {
+        match slot {
+            Slot::First => self.first = side,
+            Slot::Second => self.second = side,
+        }
+        self.unit = 0;
+    }
+
+    pub fn load_side(&mut self, slot: Slot, path: &Path) -> Result<(), String> {
+        let (family, devices) = Self::load_devices(path)?;
+        let label = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.set_side(slot, Some(Side { label, family, devices }));
+        if let Some(dir) = path.parent() {
+            self.snapshot_dir = dir.to_path_buf();
+        }
+        Ok(())
+    }
+
+    pub fn comparison(&self) -> Option<Result<Vec<Difference>, String>> {
+        let (a, b) = (self.first.as_ref()?, self.second.as_ref()?);
+        if a.family != b.family {
+            return Some(Err(family_mismatch(a.family, b.family)));
+        }
+        let settings =
+            |s: &Side| s.devices.get(self.unit).map_or(Vec::new(), |d| d.settings.clone());
+        Some(Ok(diff::diff(&settings(a), &settings(b))))
+    }
+
+    pub fn differences(&self) -> Option<Vec<Difference>> {
+        self.comparison()?.ok()
+    }
+
+    pub fn load_devices(path: &Path) -> Result<(Family, Vec<Device>), String> {
         let (family, devices) = if path.extension().is_some_and(|e| e == "rvms") {
             let rvms = vebus::rvms::Rvms::open(path)?;
             let devices = rvms
@@ -267,14 +375,7 @@ impl App {
                 .collect();
             (snapshot.family, devices)
         };
-        self.disconnect();
-        self.devices = devices;
-        self.shown_family = family;
-        self.state = State::File(path.to_path_buf());
-        if let Some(dir) = path.parent() {
-            self.snapshot_dir = dir.to_path_buf();
-        }
-        Ok(())
+        Ok((family, devices))
     }
 
     pub fn poll(&mut self) {
@@ -365,6 +466,7 @@ impl App {
             self.connect(&ctx);
         }
         self.poll();
+        self.fill_live_slots();
         egui::Panel::top("header")
             .frame(egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin {
                 left: 12,
@@ -384,6 +486,7 @@ impl App {
                         Tab::Connection => self.connection_view(ui),
                         Tab::Device => self.device_view(ui),
                         Tab::Settings => self.settings_view(ui),
+                        Tab::Compare => self.compare_view(ui),
                     }
                 });
             });
@@ -406,7 +509,7 @@ impl App {
     }
 
     fn header(&mut self, ui: &mut Ui) {
-        let narrow = ui.available_width() < NARROW;
+        let narrow = ui.available_width() < HEADER_NARROW;
         let title = egui::RichText::new("INVERTER CONFIG")
             .font(legend_font(16.0))
             .color(VALUE)
@@ -416,6 +519,7 @@ impl App {
             (Tab::Connection, "connection".to_string()),
             (Tab::Device, format!("device {}", self.devices.len())),
             (Tab::Settings, format!("settings {settings_count}")),
+            (Tab::Compare, "compare".to_string()),
         ];
         let opts: Vec<(Tab, &str)> = labels.iter().map(|(t, s)| (*t, s.as_str())).collect();
         let (on, fault) = match &self.state {
@@ -445,7 +549,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(title);
                 ui.add_space(18.0);
-                ui.allocate_ui(Vec2::new(380.0, 24.0), |ui| tabs(ui, &mut self.tab, &opts));
+                ui.allocate_ui(Vec2::new(500.0, 24.0), |ui| tabs(ui, &mut self.tab, &opts));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     lamp(ui, &link, on, fault);
                 });
@@ -631,6 +735,85 @@ impl App {
         }
     }
 
+    fn compare_view(&mut self, ui: &mut Ui) {
+        let live = self.live_side();
+        section(ui, "sides", "read only: nothing is written to any device", |ui| {
+            for slot in [Slot::First, Slot::Second] {
+                let (name, side) = match slot {
+                    Slot::First => ("first", self.first.clone()),
+                    Slot::Second => ("second", self.second.clone()),
+                };
+                row(ui, name, |ui| match &side {
+                    Some(s) => {
+                        let units = if s.devices.len() == 1 {
+                            "1 unit".to_string()
+                        } else {
+                            format!("{} units", s.devices.len())
+                        };
+                        Line::new()
+                            .value(s.label.clone())
+                            .note(format!("{}, {units}", s.family.name()))
+                            .gap(8.0)
+                            .elided(ui);
+                    }
+                    None => {
+                        Line::new().note("nothing picked").show(ui);
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    let label = format!("{name} from file");
+                    if ui.add(Key::new(&label).outline(VALUE)).clicked() {
+                        self.open_browser(Picking::Compare(slot));
+                    }
+                    let label = format!("{name} from live");
+                    if ui.add(Key::new(&label).outline(TRACE).enabled(live.is_some())).clicked() {
+                        self.set_side(slot, live.clone());
+                    }
+                });
+            }
+            let units = self.first.iter().chain(self.second.iter()).map(|s| s.devices.len()).max();
+            if let Some(n) = units.filter(|n| *n > 1) {
+                let options: Vec<(usize, String)> =
+                    (0..n).map(|i| (i, format!("unit {i}"))).collect();
+                row(ui, "unit", |ui| {
+                    choice(ui, "compare unit", &mut self.unit, options);
+                });
+            }
+        });
+        let found = match self.comparison() {
+            None => {
+                section(ui, "no comparison", "", |ui| {
+                    note(
+                        ui,
+                        "Pick two sides: a snapshot, a VE Configure file or the live device.",
+                        LEGEND,
+                    )
+                });
+                return;
+            }
+            Some(Err(why)) => {
+                section(ui, "cannot compare", "", |ui| status(ui, false, &why));
+                return;
+            }
+            Some(Ok(found)) => found,
+        };
+        if found.is_empty() {
+            section(ui, "no differences", "", |ui| {
+                status(ui, true, "the two sides hold the same settings")
+            });
+            return;
+        }
+        let missing = [&self.first, &self.second]
+            .into_iter()
+            .flatten()
+            .find(|s| s.devices.get(self.unit).is_none());
+        if let Some(s) = missing {
+            note(ui, format!("{} has no unit {}, so its side is empty.", s.label, self.unit), WARN);
+        }
+        let summary = format!("{} differences", found.len());
+        section(ui, "differences", &summary, |ui| diff_table(ui, &found));
+    }
+
     fn open_browser(&mut self, picking: Picking) {
         let browser = match picking {
             Picking::SaveTo => Browser::new("save settings to a folder", &self.snapshot_dir)
@@ -639,6 +822,11 @@ impl App {
             Picking::Open => Browser::new("open a settings snapshot", &self.snapshot_dir)
                 .suffixes(&[SUFFIX, vebus::rvms::SUFFIX])
                 .folders(false),
+            Picking::Compare(_) => {
+                Browser::new("pick a snapshot or VE Configure file", &self.snapshot_dir)
+                    .suffixes(&[SUFFIX, vebus::rvms::SUFFIX])
+                    .folders(false)
+            }
         };
         self.browser = Some((picking, browser));
     }
@@ -669,6 +857,10 @@ impl App {
                     Err(e) => (false, e),
                 }
             }
+            Picking::Compare(slot) => match self.load_side(slot, &path) {
+                Ok(()) => (true, format!("loaded {}", path.display())),
+                Err(e) => (false, e),
+            },
             Picking::Open => match self.open_snapshot(&path) {
                 Ok(()) => {
                     self.tab = Tab::Settings;
@@ -745,6 +937,50 @@ fn badge(p: &egui::Painter, row: Rect, x: f32, w: f32, b: Badge) {
     );
 }
 
+const DIFF_COLUMNS: [(&str, f32); 5] =
+    [("id", 64.0), ("name", 250.0), ("first", 160.0), ("second", 160.0), ("change", 130.0)];
+
+const DIFF_COLUMNS_NARROW: [(&str, f32); 4] =
+    [("id", 56.0), ("name", 140.0), ("first", 90.0), ("second", 90.0)];
+
+fn diff_table(ui: &mut Ui, found: &[Difference]) {
+    let narrow = ui.available_width() < NARROW;
+    let columns: &[(&str, f32)] = if narrow { &DIFF_COLUMNS_NARROW } else { &DIFF_COLUMNS };
+    let need: f32 = columns.iter().map(|c| c.1).sum::<f32>() + 6.0;
+    egui::ScrollArea::horizontal().id_salt("diff table").auto_shrink([false, true]).show(
+        ui,
+        |ui| {
+            let w = need.max(ui.available_width());
+            ui.allocate_ui_with_layout(
+                Vec2::new(w, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(w);
+                    Table::new(columns, found.len()).show(ui, |i, p, r, at| {
+                        let d = &found[i];
+                        let flag = matches!(d.kind, Kind::Flag(_));
+                        let width = |c: usize| columns[c].1;
+                        cell(p, r, at(0), width(0), &d.id, LEGEND);
+                        let name = if flag { format!("  {}", d.name) } else { d.name.clone() };
+                        cell(p, r, at(1), width(1), &name, VALUE);
+                        fn none(s: &str) -> (&str, egui::Color32) {
+                            if s.is_empty() { ("none", LEGEND) } else { (s, VALUE) }
+                        }
+                        let (first, tint) = none(&d.first);
+                        cell(p, r, at(2), width(2), first, tint);
+                        let (second, tint) = none(&d.second);
+                        cell(p, r, at(3), width(3), second, tint);
+                        if !narrow {
+                            let tint = if d.change == Change::Changed { WARN } else { LEGEND };
+                            cell(p, r, at(4), width(4), d.change.text(), tint);
+                        }
+                    });
+                },
+            );
+        },
+    );
+}
+
 fn table(ui: &mut Ui, id: &str, shown: &[Shown]) {
     let need: f32 = COLUMNS.iter().map(|c| c.1).sum::<f32>() + 6.0;
     egui::ScrollArea::horizontal().id_salt(("table", id)).auto_shrink([false, true]).show(
@@ -762,10 +998,10 @@ fn table(ui: &mut Ui, id: &str, shown: &[Shown]) {
                         let width = |c: usize| COLUMNS[c].1;
                         cell(p, r, at(0), width(0), &s.id, LEGEND);
                         let name = if flag { format!("  {}", s.name) } else { s.name.clone() };
-                        cell(p, r, at(1), width(1), &name, if flag { VALUE } else { READOUT });
+                        cell(p, r, at(1), width(1), &name, VALUE);
                         let value_tint = match s.on {
                             Some(false) => LEGEND,
-                            _ => READOUT,
+                            _ => TRACE,
                         };
                         cell(p, r, at(2), width(2), &s.value, value_tint);
                         cell(p, r, at(3), width(3), &s.min, VALUE);

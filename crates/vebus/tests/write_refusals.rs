@@ -160,8 +160,14 @@ fn a_table_without_the_flag_entries_treats_every_bit_as_unused() {
 
 #[test]
 fn nothing_in_the_crate_creates_an_unlocked_token() {
-    let src = concat!(
+    let write = include_str!("../src/write.rs");
+    assert_eq!(write.matches("#[cfg(test)]").count(), 1, "one test module, at the end");
+    let (write_production, write_tests) = write.split_once("#[cfg(test)]").unwrap();
+    assert!(write_tests.trim_start().starts_with("mod tests {"));
+    assert!(write_tests.trim_end().ends_with('}'));
+    let src = [
         include_str!("../src/client.rs"),
+        include_str!("../src/client/token.rs").split("#[cfg(test)]").next().unwrap(),
         include_str!("../src/command.rs"),
         include_str!("../src/frame.rs"),
         include_str!("../src/info.rs"),
@@ -170,12 +176,22 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
         include_str!("../src/scale.rs"),
         include_str!("../src/session.rs"),
         include_str!("../src/sim.rs"),
+        include_str!("../src/special.rs"),
         include_str!("../src/table.rs"),
         include_str!("../src/transcript.rs"),
-        include_str!("../src/write.rs"),
+        write_production,
         include_str!("../src/lib.rs"),
         include_str!("../examples/probe.rs"),
-    );
+    ]
+    .concat();
+    for file in [
+        include_str!("../src/client.rs"),
+        include_str!("../src/session.rs"),
+        include_str!("../src/sim.rs"),
+        include_str!("../src/special.rs"),
+    ] {
+        assert!(!file.contains("#[cfg(test)]"), "keep the guarded files free of test modules");
+    }
     assert_eq!(
         src.matches("_sealed").count(),
         2,
@@ -186,9 +202,13 @@ fn nothing_in_the_crate_creates_an_unlocked_token() {
         1,
         "only the struct definition and Unlocked::for_session may build an Unlocked"
     );
-    assert_eq!(src.matches("Unlocked::for_session(&").count(), 1, "one caller of for_session");
-    assert_eq!(src.matches("SessionProof::issue(").count(), 1, "one place issues a proof");
+    assert_eq!(
+        src.matches("for_session(").count(),
+        2,
+        "a definition and one caller of for_session"
+    );
+    assert_eq!(src.matches("issue(").count(), 2, "a definition and one place issuing a proof");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = std::fs::read_dir(dir).unwrap().count();
-    assert_eq!(files, 13, "a new source file must be added to this check");
+    assert_eq!(files, 15, "a new source file must be added to this check");
 }

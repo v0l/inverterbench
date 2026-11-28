@@ -113,4 +113,5 @@ cargo run -p inverter-config -- --sim-bmv --tab device
 ```
 
 Snapshots use the same file format as VE.Bus with `family = "vedirect"` (version 2, see
-[snapshot.md](snapshot.md)).
+[snapshot.md](snapshot.md)). The compare tab diffs two VE.Direct snapshots like two VE.Bus ones, and
+refuses a VE.Bus side against a VE.Direct side.

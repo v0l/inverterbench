@@ -12,6 +12,8 @@ use vedirect::{SimVeDirect, VeDirect};
 pub const POLL: Duration = Duration::from_secs(1);
 pub const SIM_TIMEOUT: Duration = Duration::from_millis(50);
 
+pub use vebus::session::read_settings;
+
 pub type BoxedLink = Box<dyn Link + Send>;
 
 #[derive(Clone, Debug, PartialEq)]

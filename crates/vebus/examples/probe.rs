@@ -74,6 +74,7 @@ fn probe<L: Link>(link: L) -> Result<(), Error> {
         return Ok(());
     };
     mk2.select_address(address)?;
+    println!("winmon mode: {:?}", mk2.detect_winmon_mode()?);
     println!("device {address} firmware: {}", mk2.device_version()?);
     println!("state: {}", mk2.device_state()?.describe());
 
