@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.1.0] - 2025-11-28
+## [0.1.0] - 2026-11-28
 
 - Read only app for Victron VE.Bus over an MK2 or MK3 or the built in simulator: devices, live values and every setting and flag.
 - Save settings to a snapshot file and open one without a device.

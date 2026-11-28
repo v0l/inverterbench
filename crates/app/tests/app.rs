@@ -330,6 +330,7 @@ fn the_worker_reads_the_same_settings_over_long_frames() {
 fn the_app_never_resets_sends_bol_or_panel_state() {
     let src = concat!(
         include_str!("../src/app.rs"),
+        include_str!("../src/diff.rs"),
         include_str!("../src/edit.rs"),
         include_str!("../src/edit_ui.rs"),
         include_str!("../src/lib.rs"),
@@ -342,7 +343,7 @@ fn the_app_never_resets_sends_bol_or_panel_state() {
         assert!(!src.contains(call), "the app must not call {call}");
     }
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    assert_eq!(std::fs::read_dir(dir).unwrap().count(), 8, "add a new source file to this check");
+    assert_eq!(std::fs::read_dir(dir).unwrap().count(), 9, "add a new source file to this check");
 }
 
 #[test]
