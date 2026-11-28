@@ -133,6 +133,52 @@ fn a_ve_configure_file_compares_with_a_snapshot_of_itself_changed() {
 }
 
 #[test]
+fn a_saved_snapshot_compares_with_a_modified_copy() {
+    use inverter_config::snapshot::{DeviceSnapshot, SettingSnapshot, Snapshot};
+    let base = simulated();
+    let device = |settings: &[SettingReading]| DeviceSnapshot {
+        address: 0,
+        firmware: 2_629_459,
+        settings: settings.iter().map(SettingSnapshot::of).collect(),
+    };
+    let dir = std::env::var_os("COMPARE_FIXTURES").map(std::path::PathBuf::from);
+    let temp = tempfile::tempdir().unwrap();
+    let dir = dir.unwrap_or_else(|| temp.path().to_path_buf());
+    let save = |name: &str, settings: &[SettingReading]| {
+        let s = Snapshot::new("simulator", Some(1_130_131), vec![device(settings)]);
+        let path = dir.join(name);
+        std::fs::write(&path, s.to_toml().unwrap()).unwrap();
+        path
+    };
+    let (a, b) = (save("backup.toml", &base), save("unit-b.toml", &altered(&base)));
+    let mut app = App::new();
+    app.load_side(Slot::First, &a).unwrap();
+    app.load_side(Slot::Second, &b).unwrap();
+    let found = app.differences().unwrap();
+    assert!(found.iter().any(|d| d.kind == Kind::Setting(2) && d.second == "28.90 V"));
+    assert!(found.iter().any(|d| d.kind == Kind::Flag(3)));
+    assert!(found.iter().any(|d| d.change == Change::OnlyFirst));
+}
+
+#[test]
+fn a_unit_missing_on_one_side_is_named() {
+    let base = simulated();
+    let mut app = App::new();
+    app.tab = Tab::Compare;
+    app.unit = 1;
+    let two = Side {
+        label: "pair.rvms".into(),
+        devices: side("x", base.clone()).devices.into_iter().cycle().take(2).collect(),
+    };
+    app.set_side(Slot::First, Some(two));
+    app.unit = 1;
+    app.set_side(Slot::Second, Some(side("live.toml", base)));
+    app.unit = 1;
+    let h = harness([1280.0, 800.0], app);
+    assert!(shown(&h).contains("live.toml has no unit 1"));
+}
+
+#[test]
 fn a_bad_file_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("x.rvms");

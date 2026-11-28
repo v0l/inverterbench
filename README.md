@@ -45,7 +45,15 @@ A release is a pushed `v*` tag that equals the workspace version and has a secti
 `.github/workflows/release.yml` builds tar.gz, zip, deb, dmg and msi, a source archive and
 `SHA256SUMS`. A manual run with a `tag` input builds without publishing. The repository has no remote
 yet, so the workflow has never run. Needs: a remote, then bump the version and the CHANGELOG, `cargo check
---workspace --locked`, tag, push the tag. No app icon exists yet, so the dmg and msi carry none.
+--workspace --locked`, tag, push the tag. The app has no icon yet: the macOS bundle has no `icon.icns`, the msi has no
+`icon.ico` and the deb installs no icon under `usr/share/icons`. Add `packaging/macos/icon.icns` and
+`packaging/windows/icon.ico`, then reference them in `Info.plist` (`CFBundleIconFile`) and
+`inverter-config.wxs` (`Icon`, `ARPPRODUCTICON`), and an icon asset in the deb metadata.
+
+Checked locally: `actionlint` passes on the workflow, `cargo deb -p inverter-config` builds a deb with the
+binary, desktop file and docs, the wxs and plist parse as XML, and the source archive and release notes
+steps run. Not run, because they need the CI runners: the macOS dmg, the Windows msi (no `wix` here) and a
+workflow dispatch.
 
 ## Licence
 

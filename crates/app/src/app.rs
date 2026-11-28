@@ -92,6 +92,7 @@ pub struct App {
     pub first: Option<Side>,
     pub second: Option<Side>,
     pub unit: usize,
+    live_slots: Vec<Slot>,
     #[cfg(feature = "writes")]
     pub edit: crate::edit::EditState,
     pub(crate) connection: Option<Connection>,
@@ -122,11 +123,29 @@ impl App {
             first: None,
             second: None,
             unit: 0,
+            live_slots: Vec::new(),
             #[cfg(feature = "writes")]
             edit: crate::edit::EditState::new(),
             connection: None,
             browser: None,
             wants_connect: false,
+        }
+    }
+
+    pub fn live_when_ready(&mut self, slot: Slot) {
+        self.live_slots.push(slot);
+    }
+
+    fn fill_live_slots(&mut self) {
+        if self.live_slots.is_empty() {
+            return;
+        }
+        if let Some(side) = self.live_side() {
+            let unit = self.unit;
+            for slot in std::mem::take(&mut self.live_slots) {
+                self.set_side(slot, Some(side.clone()));
+            }
+            self.unit = unit;
         }
     }
 
@@ -390,6 +409,7 @@ impl App {
             self.connect(&ctx);
         }
         self.poll();
+        self.fill_live_slots();
         egui::Panel::top("header")
             .frame(egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin {
                 left: 12,
@@ -659,7 +679,11 @@ impl App {
                     Some(s) => {
                         Line::new()
                             .value(s.label.clone())
-                            .note(format!("{} units", s.devices.len()))
+                            .note(if s.devices.len() == 1 {
+                                "1 unit".to_string()
+                            } else {
+                                format!("{} units", s.devices.len())
+                            })
                             .gap(8.0)
                             .elided(ui);
                     }
@@ -702,6 +726,13 @@ impl App {
                 status(ui, true, "the two sides hold the same settings")
             });
             return;
+        }
+        let missing = [&self.first, &self.second]
+            .into_iter()
+            .flatten()
+            .find(|s| s.devices.get(self.unit).is_none());
+        if let Some(s) = missing {
+            note(ui, format!("{} has no unit {}, so its side is empty.", s.label, self.unit), WARN);
         }
         let summary = format!("{} differences", found.len());
         section(ui, "differences", &summary, |ui| diff_table(ui, &found));
@@ -852,8 +883,13 @@ fn badge(p: &egui::Painter, row: Rect, x: f32, w: f32, b: Badge) {
 const DIFF_COLUMNS: [(&str, f32); 5] =
     [("id", 56.0), ("name", 250.0), ("first", 130.0), ("second", 130.0), ("change", 130.0)];
 
+const DIFF_COLUMNS_NARROW: [(&str, f32); 4] =
+    [("id", 40.0), ("name", 140.0), ("first", 80.0), ("second", 80.0)];
+
 fn diff_table(ui: &mut Ui, found: &[Difference]) {
-    let need: f32 = DIFF_COLUMNS.iter().map(|c| c.1).sum::<f32>() + 6.0;
+    let narrow = ui.available_width() < NARROW;
+    let columns: &[(&str, f32)] = if narrow { &DIFF_COLUMNS_NARROW } else { &DIFF_COLUMNS };
+    let need: f32 = columns.iter().map(|c| c.1).sum::<f32>() + 6.0;
     egui::ScrollArea::horizontal().id_salt("diff table").auto_shrink([false, true]).show(
         ui,
         |ui| {
@@ -863,19 +899,24 @@ fn diff_table(ui: &mut Ui, found: &[Difference]) {
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
                     ui.set_width(w);
-                    Table::new(&DIFF_COLUMNS, found.len()).show(ui, |i, p, r, at| {
+                    Table::new(columns, found.len()).show(ui, |i, p, r, at| {
                         let d = &found[i];
                         let flag = matches!(d.kind, Kind::Flag(_));
-                        let width = |c: usize| DIFF_COLUMNS[c].1;
+                        let width = |c: usize| columns[c].1;
                         cell(p, r, at(0), width(0), &d.id, LEGEND);
                         let name = if flag { format!("  {}", d.name) } else { d.name.clone() };
                         cell(p, r, at(1), width(1), &name, VALUE);
-                        let none =
-                            |s: &str| if s.is_empty() { "none".to_string() } else { s.to_string() };
-                        cell(p, r, at(2), width(2), &none(&d.first), VALUE);
-                        cell(p, r, at(3), width(3), &none(&d.second), VALUE);
-                        let tint = if d.change == Change::Changed { WARN } else { LEGEND };
-                        cell(p, r, at(4), width(4), d.change.text(), tint);
+                        fn none(s: &str) -> (&str, egui::Color32) {
+                            if s.is_empty() { ("none", LEGEND) } else { (s, VALUE) }
+                        }
+                        let (first, tint) = none(&d.first);
+                        cell(p, r, at(2), width(2), first, tint);
+                        let (second, tint) = none(&d.second);
+                        cell(p, r, at(3), width(3), second, tint);
+                        if !narrow {
+                            let tint = if d.change == Change::Changed { WARN } else { LEGEND };
+                            cell(p, r, at(4), width(4), d.change.text(), tint);
+                        }
                     });
                 },
             );
