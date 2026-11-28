@@ -149,6 +149,10 @@ pub struct RestorePlan {
 pub fn restore_plan(devices: &[(u8, u32, &[SettingReading])], snapshot: &Snapshot) -> RestorePlan {
     let mut items = Vec::new();
     let mut skipped = Vec::new();
+    if snapshot.family != device::Family::VeBus {
+        skipped.push(format!("the snapshot is {}, only VE.Bus can be written", snapshot.family.name()));
+        return RestorePlan { items, skipped };
+    }
     for saved in &snapshot.devices {
         let Some((address, firmware, current)) =
             devices.iter().find(|(a, _, _)| *a == saved.address)
@@ -168,11 +172,15 @@ pub fn restore_plan(devices: &[(u8, u32, &[SettingReading])], snapshot: &Snapsho
                 skipped.push(format!("setting {} is not on device {address}", setting.id));
                 continue;
             };
-            if reading.raw == setting.raw {
+            let Ok(raw) = u16::try_from(setting.raw) else {
+                skipped.push(format!("setting {} raw {} is not 16 bits", setting.id, setting.raw));
+                continue;
+            };
+            if reading.raw == raw {
                 continue;
             }
-            match plan(reading, setting.raw) {
-                Ok(_) => items.push(pending(*address, reading, setting.raw)),
+            match plan(reading, raw) {
+                Ok(_) => items.push(pending(*address, reading, raw)),
                 Err(e) => skipped.push(format!("setting {} {}: {e}", setting.id, setting.name)),
             }
         }
@@ -184,7 +192,11 @@ pub fn receipt(path: PathBuf, snapshot: &Snapshot) -> SnapshotReceipt {
     let settings: BTreeMap<(u8, u16), u16> = snapshot
         .devices
         .iter()
-        .flat_map(|d| d.settings.iter().map(|s| ((d.address, s.id), s.raw)))
+        .flat_map(|d| {
+            d.settings
+                .iter()
+                .filter_map(|s| Some(((d.address, s.id), u16::try_from(s.raw).ok()?)))
+        })
         .collect();
     SnapshotReceipt { path, settings }
 }

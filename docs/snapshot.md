@@ -1,48 +1,62 @@
 # Settings snapshot format
 
-A snapshot is the settings read from every VE.Bus device on the link, written by the app's
-"save settings" key. It is the backup a later write slice will restore from, so it keeps the raw
-values exactly as the device reported them, with the scale, offset and limits needed to read them.
+A snapshot is the settings read from every device on the link, written by the app's
+"save settings" key. It is the backup a VE.Bus write restores from, so it keeps the raw values
+exactly as the device reported them, with the scale, offset and limits needed to read them.
 
-Files are TOML, named `vebus-<device firmware>-<unix time>.toml`, and opened with "open snapshot"
-for viewing without a device.
+Files are TOML, named `<family>-<device firmware>-<unix time>.toml` (`vebus-2629459-1763725000.toml`,
+`vedirect-16662-1763725000.toml`), and opened with "open snapshot" for viewing without a device.
 
-## Version 1
+The same format serves every device family behind the `device::Device` trait. The writer is
+`device::Snapshot`; each family checks its own settings on open through a `device::Catalog`
+(`vebus::CATALOG`, `vedirect::CATALOG`).
+
+## Version 2
+
+Version 2 adds the device family, so a VE.Direct snapshot can sit beside a VE.Bus one. The app
+writes version 2 and still opens version 1 files, which are VE.Bus.
 
 Top level:
 
 | key | type | meaning |
 |---|---|---|
 | `format` | string | always `"inverter-config settings snapshot"` |
-| `version` | integer | `1`. A file with any other version is refused. |
+| `version` | integer | `2`. Versions 1 and 2 are read; any other is refused. |
 | `saved_unix` | integer | seconds since 1970-01-01 UTC when it was written |
 | `source` | string | the link it was read from: `simulator`, a serial port path, or the snapshot it was saved from |
-| `mk2_firmware` | integer, optional | the MK2/MK3 firmware version, when read from a live link |
-| `[[device]]` | table array | one per VE.Bus device found |
+| `family` | string | `vebus` or `vedirect`. Missing means `vebus`. |
+| `interface` | string, optional | the interface between the app and the device, `mk2` for VE.Bus. VE.Direct has none. |
+| `interface_firmware` | integer, optional | the interface firmware, the MK2/MK3 version for VE.Bus |
+| `[[device]]` | table array | one per device found |
 
 Each `[[device]]`:
 
 | key | type | meaning |
 |---|---|---|
-| `address` | integer | VE.Bus address 0 to 31 |
-| `firmware` | integer | the device firmware version (CommandSendSoftwareVersion) |
-| `[[device.setting]]` | table array | every setting the device reports as supported, in ID order |
+| `address` | integer | VE.Bus address 0 to 31; always 0 for VE.Direct, which is one device per cable |
+| `firmware` | integer | the firmware word: CommandSendSoftwareVersion for VE.Bus, the HEX ping reply for VE.Direct |
+| `version` | string, optional | the firmware as shown, `2629459` or `1.16` |
+| `product_id` | integer, optional | the VE.Direct product id (PID), required for VE.Direct |
+| `product` | string, optional | the product name from the product id table |
+| `serial` | string, optional | the serial number |
+| `[[device.setting]]` | table array | every setting the device reports, in read order |
 
 Each `[[device.setting]]`:
 
 | key | type | meaning |
 |---|---|---|
-| `id` | integer | the setting ID (section 7.3.13.2 of the MK2 protocol document) |
-| `name` | string | the name from the setting table, for people reading the file |
-| `raw` | integer | the 16-bit value the device returned. This is the value a restore writes. |
+| `id` | integer | the setting ID (VE.Bus, section 7.3.13.2 of the MK2 protocol) or the register ID (VE.Direct) |
+| `name` | string | the name from the table, for people reading the file |
+| `raw` | integer | the value the device returned. Signed for the VE.Direct sn16 and sn32 registers. This is the value a restore writes. |
 | `value` | float | `scale * (raw + offset)`, the value shown in the app |
 | `unit` | string | the unit symbol, empty when there is none |
-| `scale` | integer | Sc from CommandGetSettingInfo: positive multiplies, negative divides |
-| `offset` | integer | Offset from CommandGetSettingInfo |
-| `default` | integer | the raw default |
-| `minimum` | integer | the raw minimum |
-| `maximum` | integer | the raw maximum; for a flags setting, the mask of supported flags |
-| `[[device.setting.flag]]` | table array | only on the four flags settings (0, 1, 60, 61): one per bit |
+| `scale` | integer | positive multiplies, negative divides: `-100` is 0.01 |
+| `offset` | integer | added to raw before scaling; always 0 for VE.Direct |
+| `default` | integer, optional | the raw default |
+| `minimum` | integer, optional | the raw minimum |
+| `maximum` | integer, optional | the raw maximum; for a VE.Bus flags setting, the mask of supported flags |
+| `writable` | boolean, optional | `false` for a register the device documents as read only. Missing means `true`. |
+| `[[device.setting.flag]]` | table array | only on the four VE.Bus flags settings (0, 1, 60, 61): one per bit |
 
 Each `[[device.setting.flag]]`:
 
@@ -53,24 +67,35 @@ Each `[[device.setting.flag]]`:
 | `on` | boolean | the bit in `raw` |
 | `status` | string | `promoted`, `not_promoted` or `unused`. The last two must never be changed. |
 
-On open, the app checks that every setting ID is in the table, that `scale` is not zero, that
-`value` agrees with `raw`, and that every flag agrees with its bit in `raw`. A file that fails any
-check is refused with the reason.
+On open, every setting is checked against its family's table. A setting ID or register that is not
+in the table, a VE.Direct product id that is not known, a `scale` of zero or one that differs from
+the table, a `value` that disagrees with `raw`, or a flag that disagrees with its bit in `raw` is
+refused with the reason. The names, units, groups and choices shown come from the table, not from
+the file.
 
-## Example
+## Version 1
+
+Version 1 files have no `family`, `interface` or per device `version`, and carry the MK2 version as
+`mk2_firmware`. They are read as VE.Bus with `interface = "mk2"`. Every version 1 setting has
+`default`, `minimum` and `maximum`. `crates/app/tests/data/vebus-v1.toml` is one.
+
+## VE.Bus example
 
 Cut down to one plain setting and one flags setting with two of its sixteen flags:
 
 ```toml
 format = "inverter-config settings snapshot"
-version = 1
+version = 2
 saved_unix = 1763725000
 source = "simulator"
-mk2_firmware = 1130131
+family = "vebus"
+interface = "mk2"
+interface_firmware = 1130131
 
 [[device]]
 address = 0
 firmware = 2629459
+version = "2629459"
 
 [[device.setting]]
 id = 0
@@ -107,4 +132,43 @@ offset = 0
 default = 2880
 minimum = 1900
 maximum = 3200
+```
+
+## VE.Direct example
+
+A SmartSolar MPPT 75/15 with one writable register and one read only register:
+
+```toml
+format = "inverter-config settings snapshot"
+version = 2
+saved_unix = 1763725000
+source = "MPPT simulator"
+family = "vedirect"
+
+[[device]]
+address = 0
+firmware = 16662
+version = "1.16"
+product_id = 41043
+product = "SmartSolar MPPT 75/15"
+serial = "HQ1328Y6TF6"
+
+[[device.setting]]
+id = 60912
+name = "Battery maximum current"
+raw = 150
+value = 15.0
+unit = "A"
+scale = -10
+offset = 0
+
+[[device.setting]]
+id = 60895
+name = "Charger maximum current"
+raw = 150
+value = 15.0
+unit = "A"
+scale = -10
+offset = 0
+writable = false
 ```

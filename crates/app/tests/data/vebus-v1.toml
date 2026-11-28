@@ -1,0 +1,45 @@
+format = "inverter-config settings snapshot"
+version = 1
+saved_unix = 1763725000
+source = "simulator"
+mk2_firmware = 1130131
+
+[[device]]
+address = 0
+firmware = 2629459
+
+[[device.setting]]
+id = 0
+name = "Flags0"
+raw = 160
+value = 160.0
+unit = ""
+scale = 1
+offset = 0
+default = 160
+minimum = 0
+maximum = 65535
+
+[[device.setting.flag]]
+bit = 5
+name = "AssistEnabled"
+on = true
+status = "promoted"
+
+[[device.setting.flag]]
+bit = 9
+name = "Not promoted option"
+on = false
+status = "not_promoted"
+
+[[device.setting]]
+id = 2
+name = "UBatAbsorption"
+raw = 2880
+value = 28.8
+unit = "V"
+scale = -100
+offset = 0
+default = 2880
+minimum = 1900
+maximum = 3200

@@ -1,26 +1,34 @@
 use crate::app::{App, State};
 use crate::edit::{self, Confirm, FlagControl};
-use crate::snapshot::Snapshot;
 use crate::worker::{Command, Event};
 use egui::{Color32, Ui};
 use egui_bench::prelude::*;
 use vebus::SettingReading;
 use vebus::table::FLAG_BITS_PER_SETTING;
 
+fn readings(settings: &[device::Setting]) -> Vec<SettingReading> {
+    settings.iter().filter_map(|s| vebus::session::reading(s).ok()).collect()
+}
+
 impl App {
     pub fn edit_offered(&self) -> bool {
         self.connected()
             && matches!(self.state, State::Connected { .. })
+            && self.shown_family == device::Family::VeBus
             && (self.pick.is_simulated() || self.edit.allow_real)
+    }
+
+    pub fn readings(&self) -> Vec<SettingReading> {
+        readings(self.settings())
     }
 
     pub(crate) fn edit_apply(&mut self, event: &Event) {
         match event {
-            Event::SettingRead { address, reading } => {
-                if let Some(d) = self.devices.iter_mut().find(|d| d.address == *address)
-                    && let Some(slot) = d.settings.iter_mut().find(|r| r.id == reading.id)
+            Event::SettingRead { address, setting } => {
+                if let Some(d) = self.devices.iter_mut().find(|d| d.address() == *address)
+                    && let Some(slot) = d.settings.iter_mut().find(|r| r.id == setting.id)
                 {
-                    *slot = reading.clone();
+                    *slot = setting.clone();
                 }
             }
             Event::WriteDone { address, id, result } => {
@@ -31,10 +39,11 @@ impl App {
                         let reading = self
                             .devices
                             .iter()
-                            .find(|d| d.address == *address)
-                            .and_then(|d| d.settings.iter().find(|r| r.id == *id));
+                            .find(|d| d.address() == *address)
+                            .and_then(|d| d.settings.iter().find(|r| r.id == *id))
+                            .and_then(|s| vebus::session::reading(s).ok());
                         let value = reading
-                            .map_or(done.read_back.to_string(), |r| edit::shown(r, done.read_back));
+                            .map_or(done.read_back.to_string(), |r| edit::shown(&r, done.read_back));
                         (true, format!("device {address} {name}: written, read back {value}"))
                     }
                     Err(text) => (false, format!("device {address} {name}: {text}")),
@@ -54,13 +63,21 @@ impl App {
         if !matches!(self.state, State::Connected { .. }) || !self.connected() {
             return;
         }
+        if self.shown_family != device::Family::VeBus {
+            note(
+                ui,
+                "Read only: VE.Direct settings are shown, never written to the device.",
+                WARN,
+            );
+            return;
+        }
         let offered = self.edit_offered();
         let simulated = self.pick.is_simulated();
         let mut toggle = false;
         let mut review = None;
         let mut restore = false;
-        let readings: Vec<SettingReading> = self.settings().to_vec();
-        let address = self.device().map_or(0, |d| d.address);
+        let readings: Vec<SettingReading> = self.readings();
+        let address = self.device().map_or(0, |d| d.address());
         section(ui, "edit", "change a setting on the device", |ui| {
             if !offered {
                 note(
@@ -235,15 +252,20 @@ impl App {
         let Some(path) = self.edit.snapshot.clone() else {
             return;
         };
-        let snapshot = match Snapshot::open(&path) {
+        let snapshot = match crate::snapshot::open(&path) {
             Ok(s) => s,
             Err(e) => {
                 self.notice = Some((false, e));
                 return;
             }
         };
+        let current: Vec<(u8, u32, Vec<SettingReading>)> = self
+            .devices
+            .iter()
+            .map(|d| (d.address(), d.firmware(), readings(&d.settings)))
+            .collect();
         let devices: Vec<(u8, u32, &[SettingReading])> =
-            self.devices.iter().map(|d| (d.address, d.firmware, d.settings.as_slice())).collect();
+            current.iter().map(|(a, f, r)| (*a, *f, r.as_slice())).collect();
         let plan = edit::restore_plan(&devices, &snapshot);
         if plan.items.is_empty() && plan.skipped.is_empty() {
             self.notice = Some((true, "every setting already matches the snapshot".into()));
@@ -311,8 +333,8 @@ impl App {
                 self.edit.text = "28.4".into();
             }
             1 => {
-                let reading = self.settings().iter().find(|r| r.id == 2).cloned();
-                let address = self.device().map_or(0, |d| d.address);
+                let reading = self.readings().into_iter().find(|r| r.id == 2);
+                let address = self.device().map_or(0, |d| d.address());
                 if let Some(reading) = reading
                     && let Some(raw) = edit::parse_value(&reading, "28.4")
                 {
@@ -349,7 +371,7 @@ impl App {
         let target = devices
             .iter()
             .map(|a| {
-                let fw = self.devices.iter().find(|d| d.address == *a).map_or(0, |d| d.firmware);
+                let fw = self.devices.iter().find(|d| d.address() == *a).map_or(0, |d| d.firmware());
                 format!("device {a} firmware {fw}")
             })
             .collect::<Vec<_>>()

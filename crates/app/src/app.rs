@@ -1,22 +1,20 @@
 use crate::rows::{self, Badge, Kind, Shown};
-use crate::snapshot::{DeviceSnapshot, SUFFIX, SettingSnapshot, Snapshot};
-use crate::worker::{self, Connection, Event, Live, Source};
+use crate::snapshot::{DeviceRecord, SUFFIX, Snapshot};
+use crate::worker::{self, Connection, Event, Source};
+use device::{Family, Identity, Interface, Live, Setting, Unit};
 use egui::{Color32, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
 use egui_bench::prelude::*;
 use std::path::{Path, PathBuf};
-use vebus::SettingReading;
-use vebus::command::{DeviceState, LED_NAMES, LedState};
 
 pub const NARROW: f32 = 600.0;
 const COLUMN: f32 = 98.0;
-const ALARM_LEDS: [&str; 3] = ["Overload", "Low battery", "Temperature"];
 const COLUMNS: [(&str, f32); 6] = [
-    ("id", 56.0),
+    ("id", 64.0),
     ("name", 250.0),
-    ("value", 120.0),
+    ("value", 130.0),
     ("min", 96.0),
     ("max", 96.0),
-    ("flag state", 220.0),
+    ("state", 220.0),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,19 +39,35 @@ impl Tab {
 pub enum State {
     Idle,
     Connecting,
-    Connected { mk2_firmware: u32 },
+    Connected { interface: Option<Interface> },
     Failed(String),
     File(PathBuf),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
-    pub address: u8,
-    pub firmware: u32,
-    pub state: Option<DeviceState>,
+    pub unit: Unit,
     pub live: Option<Live>,
-    pub settings: Vec<SettingReading>,
+    pub settings: Vec<Setting>,
     pub trouble: Option<String>,
+}
+
+impl Device {
+    pub fn address(&self) -> u8 {
+        self.unit.address
+    }
+
+    pub fn firmware(&self) -> u32 {
+        self.unit.firmware
+    }
+
+    pub fn state(&self) -> Option<&str> {
+        self.live.as_ref().and_then(|l| l.state.as_deref()).or(self.unit.state.as_deref())
+    }
+
+    fn of(unit: Unit) -> Device {
+        Device { unit, live: None, settings: Vec::new(), trouble: None }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,10 +78,12 @@ enum Picking {
 
 pub struct App {
     pub tab: Tab,
+    pub family: Family,
     pub pick: Source,
     pub ports: Vec<String>,
     pub state: State,
     pub devices: Vec<Device>,
+    pub shown_family: Family,
     pub selected: usize,
     pub filter: String,
     pub notice: Option<(bool, String)>,
@@ -89,10 +105,12 @@ impl App {
     pub fn new() -> App {
         App {
             tab: Tab::Connection,
+            family: Family::VeBus,
             pick: Source::Simulator,
             ports: worker::ports(),
             state: State::Idle,
             devices: Vec::new(),
+            shown_family: Family::VeBus,
             selected: 0,
             filter: String::new(),
             notice: None,
@@ -107,9 +125,18 @@ impl App {
         }
     }
 
-    pub fn connect_on_start(&mut self) {
-        self.pick = Source::Simulator;
+    pub fn connect_on_start(&mut self, source: Source) {
+        self.choose_family(source.family());
+        self.pick = source;
         self.wants_connect = true;
+    }
+
+    pub fn choose_family(&mut self, family: Family) {
+        if self.family == family {
+            return;
+        }
+        self.family = family;
+        self.pick = Source::simulator(family);
     }
 
     pub fn connected(&self) -> bool {
@@ -133,6 +160,7 @@ impl App {
             self.connection =
                 Some(Connection::open(self.pick.clone(), move || ctx.request_repaint()));
         }
+        self.shown_family = self.pick.family();
         self.state = State::Connecting;
     }
 
@@ -155,30 +183,37 @@ impl App {
         self.devices.get(self.selected).or(self.devices.first())
     }
 
-    pub fn settings(&self) -> &[SettingReading] {
+    pub fn settings(&self) -> &[Setting] {
         self.device().map_or(&[], |d| d.settings.as_slice())
     }
 
+    pub fn identity(&self) -> Identity {
+        let interface = match &self.state {
+            State::Connected { interface } => interface.clone(),
+            _ => None,
+        };
+        Identity {
+            family: self.shown_family,
+            interface,
+            units: self.devices.iter().map(|d| d.unit.clone()).collect(),
+        }
+    }
+
     pub fn snapshot(&self) -> Option<Snapshot> {
-        let devices: Vec<DeviceSnapshot> = self
+        let devices: Vec<DeviceRecord> = self
             .devices
             .iter()
             .filter(|d| !d.settings.is_empty())
-            .map(|d| DeviceSnapshot {
-                address: d.address,
-                firmware: d.firmware,
-                settings: d.settings.iter().map(SettingSnapshot::of).collect(),
-            })
+            .map(|d| DeviceRecord::of(&d.unit, &d.settings))
             .collect();
         if devices.is_empty() {
             return None;
         }
-        let (source, mk2) = match &self.state {
-            State::Connected { mk2_firmware } => (self.pick.label(), Some(*mk2_firmware)),
-            State::File(path) => (path.display().to_string(), None),
-            _ => (self.pick.label(), None),
+        let source = match &self.state {
+            State::File(path) => path.display().to_string(),
+            _ => self.pick.label(),
         };
-        Some(Snapshot::new(&source, mk2, devices))
+        Some(Snapshot::new(&source, &self.identity(), devices))
     }
 
     pub fn save_in(&mut self, dir: &Path) -> Result<PathBuf, String> {
@@ -189,40 +224,45 @@ impl App {
     }
 
     pub fn open_snapshot(&mut self, path: &Path) -> Result<(), String> {
-        let devices = if path.extension().is_some_and(|e| e == "rvms") {
+        let (family, devices) = if path.extension().is_some_and(|e| e == "rvms") {
             let rvms = vebus::rvms::Rvms::open(path)?;
-            rvms.units
+            let devices = rvms
+                .units
                 .iter()
                 .enumerate()
                 .map(|(address, unit)| Device {
-                    address: address as u8,
-                    firmware: unit.firmware,
-                    state: None,
-                    live: None,
                     settings: unit
                         .settings
                         .iter()
-                        .map(|(&id, &raw)| vebus::SettingReading { id, raw, info: rvms.info[&id] })
+                        .map(|(&id, &raw)| {
+                            vebus::session::setting(&vebus::SettingReading {
+                                id,
+                                raw,
+                                info: rvms.info[&id],
+                            })
+                        })
                         .collect(),
-                    trouble: None,
+                    ..Device::of(Unit {
+                        address: address as u8,
+                        firmware: unit.firmware,
+                        version: unit.firmware.to_string(),
+                        ..Unit::default()
+                    })
                 })
-                .collect()
+                .collect();
+            (Family::VeBus, devices)
         } else {
-            Snapshot::open(path)?
+            let snapshot = crate::snapshot::open(path)?;
+            let devices = snapshot
                 .devices
                 .iter()
-                .map(|d| Device {
-                    address: d.address,
-                    firmware: d.firmware,
-                    state: None,
-                    live: None,
-                    settings: d.settings.iter().map(SettingSnapshot::reading).collect(),
-                    trouble: None,
-                })
-                .collect()
+                .map(|d| Device { settings: d.settings.clone(), ..Device::of(d.unit()) })
+                .collect();
+            (snapshot.family, devices)
         };
         self.disconnect();
         self.devices = devices;
+        self.shown_family = family;
         self.state = State::File(path.to_path_buf());
         if let Some(dir) = path.parent() {
             self.snapshot_dir = dir.to_path_buf();
@@ -249,28 +289,18 @@ impl App {
         #[cfg(feature = "writes")]
         self.edit_apply(&event);
         match event {
-            Event::Connected { mk2_firmware, devices } => {
-                self.state = State::Connected { mk2_firmware };
-                self.devices = devices
-                    .into_iter()
-                    .map(|f| Device {
-                        address: f.address,
-                        firmware: f.firmware,
-                        state: Some(f.state),
-                        live: None,
-                        settings: Vec::new(),
-                        trouble: None,
-                    })
-                    .collect();
+            Event::Connected(identity) => {
+                self.state = State::Connected { interface: identity.interface };
+                self.shown_family = identity.family;
+                self.devices = identity.units.into_iter().map(Device::of).collect();
             }
-            Event::Settings { address, readings } => {
-                if let Some(d) = self.devices.iter_mut().find(|d| d.address == address) {
-                    d.settings = readings;
+            Event::Settings { address, settings } => {
+                if let Some(d) = self.devices.iter_mut().find(|d| d.address() == address) {
+                    d.settings = settings;
                 }
             }
             Event::Live { address, live } => {
-                if let Some(d) = self.devices.iter_mut().find(|d| d.address == address) {
-                    d.state = Some(live.state);
+                if let Some(d) = self.devices.iter_mut().find(|d| d.address() == address) {
                     d.live = Some(live);
                     d.trouble = None;
                 }
@@ -295,20 +325,21 @@ impl App {
             State::Idle => (true, "not connected".into()),
             State::Connecting => (true, format!("connecting to {}", self.pick.label())),
             State::Failed(text) => (false, text.clone()),
-            State::Connected { mk2_firmware } => {
-                let state = self
-                    .device()
-                    .and_then(|d| d.state)
-                    .map_or("no device".to_string(), |s| s.describe());
-                let device_fw =
-                    self.device().map_or(String::new(), |d| format!(", device {}", d.firmware));
-                (
-                    !self.devices.is_empty(),
-                    format!(
-                        "mk2 {mk2_firmware}{device_fw}, {}, {state}",
-                        count(self.devices.len())
-                    ),
-                )
+            State::Connected { interface } => {
+                let state = self.device().and_then(Device::state).unwrap_or("no device");
+                let mut parts = Vec::new();
+                if let Some(i) = interface {
+                    parts.push(format!("{} {}", i.name, i.firmware));
+                }
+                if let Some(d) = self.device() {
+                    if !d.unit.product.is_empty() {
+                        parts.push(d.unit.product.clone());
+                    }
+                    parts.push(format!("device {}", d.unit.version));
+                }
+                parts.push(count(self.devices.len()));
+                parts.push(state.to_string());
+                (!self.devices.is_empty(), parts.join(", "))
             }
             State::File(path) => (
                 true,
@@ -417,28 +448,25 @@ impl App {
 
     fn connection_view(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        section(ui, "link", "the interface to the VE.Bus", |ui| {
-            let mut options = vec![(Source::Simulator, "simulator, appendix 2 Multi".to_string())];
-            #[cfg(feature = "writes")]
-            {
-                use vebus::Misbehaviour;
-                for how in [
-                    Misbehaviour::DropWrite,
-                    Misbehaviour::WrongReadBack,
-                    Misbehaviour::SilentMidWrite,
-                ] {
-                    options.push((
-                        Source::SimulatorFaulty(how),
-                        format!("simulator that {}", worker::faulty_label(how)),
-                    ));
-                }
+        section(ui, "link", "the interface to the device", |ui| {
+            let mut family = self.family;
+            let families: Vec<(Family, &str, Option<usize>)> =
+                Family::ALL.iter().map(|f| (*f, f.name(), None)).collect();
+            row(ui, "protocol", |ui| {
+                segments(ui, &mut family, &families);
+            });
+            if family != self.family && self.connection.is_none() {
+                self.choose_family(family);
             }
-            options.extend(self.ports.iter().map(|p| (Source::Port(p.clone()), p.clone())));
+            let options = worker::sources(self.family, &self.ports);
             row(ui, "link", |ui| {
                 choice(ui, "link", &mut self.pick, options);
             });
             if self.ports.is_empty() {
-                hint(ui, "no serial ports found; plug in the MK3-USB and refresh");
+                hint(
+                    ui,
+                    &format!("no serial ports found; plug in {} and refresh", self.family.cable()),
+                );
             }
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
@@ -460,7 +488,7 @@ impl App {
             #[cfg(feature = "writes")]
             note(
                 ui,
-                "Reading sends only read commands. Writing is possible only in edit mode on the settings tab, and only on the simulator unless INVERTER_CONFIG_ALLOW_REAL_WRITES=1 is set.",
+                "Reading sends only read commands. Writing is possible only for VE.Bus, in edit mode on the settings tab, and only on the simulator unless INVERTER_CONFIG_ALLOW_REAL_WRITES=1 is set. VE.Direct is read only.",
                 LEGEND,
             );
         });
@@ -487,11 +515,14 @@ impl App {
 
     fn device_view(&mut self, ui: &mut Ui) {
         if self.devices.is_empty() {
+            let family = self.shown_family.name();
             section(ui, "no device", "", |ui| {
                 let text = match &self.state {
-                    State::Connecting => "Looking for VE.Bus devices.",
-                    State::Connected { .. } => "The interface answered but no VE.Bus device did.",
-                    _ => "Connect on the connection tab to see devices and live values.",
+                    State::Connecting => format!("Looking for {family} devices."),
+                    State::Connected { .. } => {
+                        format!("The interface answered but no {family} device did.")
+                    }
+                    _ => "Connect on the connection tab to see devices and live values.".into(),
                 };
                 note(ui, text, LEGEND);
             });
@@ -503,7 +534,7 @@ impl App {
                 ui,
                 Some(if offline { ETCH } else { TRACE }),
                 |ui| {
-                    Line::new().legend(&format!("device {}", d.address)).show(ui);
+                    Line::new().legend(&d.unit.title()).show(ui);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         chip(ui, if offline { "file" } else { "live" }, TRACE, !offline);
                     });
@@ -550,7 +581,7 @@ impl App {
                 .devices
                 .iter()
                 .enumerate()
-                .map(|(i, d)| (i, format!("device {} firmware {}", d.address, d.firmware)))
+                .map(|(i, d)| (i, format!("device {} firmware {}", d.address(), d.unit.version)))
                 .collect();
             row(ui, "device", |ui| {
                 choice(ui, "device", &mut self.selected, options);
@@ -574,11 +605,14 @@ impl App {
         for (group, shown) in groups {
             let settings = shown.iter().filter(|s| matches!(s.kind, Kind::Setting(_))).count();
             let flags = shown.len() - settings;
-            let summary = match flags {
-                0 => format!("{}, {settings} settings", group.number()),
-                n => format!("{}, {settings} settings, {n} flags", group.number()),
-            };
-            section(ui, group.title(), &summary, |ui| table(ui, group.title(), &shown));
+            let mut summary = vec![format!("{settings} settings")];
+            if !group.reference.is_empty() {
+                summary.insert(0, group.reference.clone());
+            }
+            if flags > 0 {
+                summary.push(format!("{flags} flags"));
+            }
+            section(ui, &group.title, &summary.join(", "), |ui| table(ui, &group.title, &shown));
         }
     }
 
@@ -632,9 +666,15 @@ impl App {
 }
 
 fn device_body(ui: &mut Ui, d: &Device, offline: bool) {
-    Line::new().legend("firmware").column(ui, COLUMN).value(d.firmware.to_string()).show(ui);
-    if let Some(state) = d.state {
-        Line::new().legend("state").column(ui, COLUMN).measured(state.describe()).show(ui);
+    Line::new().legend("firmware").column(ui, COLUMN).value(d.unit.version.clone()).show(ui);
+    if let Some(id) = d.unit.product_id {
+        Line::new().legend("product id").column(ui, COLUMN).value(format!("0x{id:04X}")).show(ui);
+    }
+    if let Some(serial) = &d.unit.serial {
+        Line::new().legend("serial").column(ui, COLUMN).value(serial.clone()).show(ui);
+    }
+    if let Some(state) = d.state() {
+        Line::new().legend("state").column(ui, COLUMN).measured(state).show(ui);
     }
     if offline {
         note(ui, "From a snapshot file: there is no device and no live values.", LEGEND);
@@ -644,54 +684,29 @@ fn device_body(ui: &mut Ui, d: &Device, offline: bool) {
         note(ui, "Waiting for the first live reading.", LEGEND);
         return;
     };
-    ui.horizontal_wrapped(|ui| {
-        for (bit, name) in LED_NAMES.iter().enumerate() {
-            let state = live.leds.led(bit as u8);
-            let on = state != LedState::Off;
-            let label = match state {
-                LedState::Blink | LedState::BlinkAntiPhase => format!("{name} blink"),
-                _ => name.to_string(),
-            };
-            lamp(ui, &label, on, on && ALARM_LEDS.contains(name));
-        }
-    });
-    ui.add_space(4.0);
+    if !live.indicators.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            for i in &live.indicators {
+                let label = if i.blink { format!("{} blink", i.name) } else { i.name.clone() };
+                lamp(ui, &label, i.on, i.on && i.alarm);
+            }
+        });
+        ui.add_space(4.0);
+    }
     readouts(ui, &live_readouts(live));
-    if let Some(limit) = live.limit {
-        Line::new()
-            .legend("input limit range")
-            .column(ui, COLUMN + 30.0)
-            .value(format!(
-                "{:.1} A to {:.1} A",
-                vebus::info::MasterMultiLed::amps(limit.minimum_input_current),
-                vebus::info::MasterMultiLed::amps(limit.maximum_input_current)
-            ))
-            .show(ui);
+    for (label, value) in &live.lines {
+        Line::new().legend(label).column(ui, COLUMN + 30.0).value(value.clone()).wrapped(ui);
     }
     if let Some(t) = &d.trouble {
         status(ui, false, t);
     }
 }
 
-fn dash(v: Option<f64>, decimals: usize, unit: &str) -> String {
-    v.map_or("none".to_string(), |v| format!("{v:.decimals$} {unit}"))
-}
-
-pub fn live_readouts(live: &Live) -> Vec<(&'static str, String, Color32)> {
-    let dc = live.dc.as_ref();
-    let ac = live.ac.as_ref();
-    let limit = live.limit.map(|l| vebus::info::MasterMultiLed::amps(l.actual_input_current));
-    vec![
-        ("battery", dash(dc.map(|d| d.voltage), 1, "V"), TRACE),
-        ("battery current", dash(dc.map(|d| d.current), 1, "A"), TRACE),
-        ("ac in", dash(ac.map(|a| a.mains_voltage), 1, "V"), TRACE),
-        ("ac in current", dash(ac.map(|a| a.mains_current), 1, "A"), TRACE),
-        ("ac out", dash(ac.map(|a| a.inverter_voltage), 1, "V"), TRACE),
-        ("ac out current", dash(ac.map(|a| a.inverter_current), 1, "A"), TRACE),
-        ("frequency", dash(dc.and_then(|d| d.inverter_frequency), 1, "Hz"), TRACE),
-        ("mains frequency", dash(ac.and_then(|a| a.mains_frequency), 1, "Hz"), TRACE),
-        ("input current limit", dash(limit, 1, "A"), READOUT),
-    ]
+pub fn live_readouts(live: &Live) -> Vec<(&str, String, Color32)> {
+    live.readings
+        .iter()
+        .map(|r| (r.label.as_str(), r.text.clone(), if r.primary { READOUT } else { TRACE }))
+        .collect()
 }
 
 fn badge(p: &egui::Painter, row: Rect, x: f32, w: f32, b: Badge) {

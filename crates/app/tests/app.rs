@@ -8,7 +8,6 @@ use inverter_config::app::{App, State, Tab};
 use inverter_config::rows::{self, Badge, Kind};
 use inverter_config::worker::Source;
 use std::time::{Duration, Instant};
-use vebus::table::SettingSection;
 
 const SIM_SETTINGS: [u16; 17] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 44, 46, 60, 64];
 
@@ -157,7 +156,8 @@ fn the_settings_table_has_the_rows_the_device_reports() {
 #[test]
 fn flags_9_10_and_12_carry_the_not_promoted_badge() {
     let mut h = connected([1280.0, 4000.0]);
-    let flags = rows::rows(h.state().settings(), SettingSection::Flags, "");
+    let group = rows::groups(h.state().settings()).into_iter().find(|g| g.title == "flags").unwrap();
+    let flags = rows::rows(h.state().settings(), &group, "");
     let not_promoted: Vec<u8> = flags
         .iter()
         .filter_map(|r| match (r.kind, r.badge) {
@@ -242,7 +242,8 @@ fn a_snapshot_round_trips() {
     let saved = h.state_mut().save_in(dir.path()).unwrap();
     let read = h.state().devices.clone();
     let text = std::fs::read_to_string(&saved).unwrap();
-    assert!(text.contains("version = 1"), "{text}");
+    assert!(text.contains("version = 2"), "{text}");
+    assert!(text.contains("family = \"vebus\""), "{text}");
     assert!(text.contains("firmware = 2629459"), "{text}");
     assert!(text.contains("name = \"UBatAbsorption\""), "{text}");
 
@@ -251,10 +252,10 @@ fn a_snapshot_round_trips() {
     offline.run_steps(3);
     let opened = &offline.state().devices;
     assert_eq!(opened.len(), read.len());
-    assert_eq!(opened[0].firmware, read[0].firmware);
+    assert_eq!(opened[0].firmware(), read[0].firmware());
     assert_eq!(opened[0].settings, read[0].settings);
     let values = |d: &inverter_config::app::Device| -> Vec<f64> {
-        d.settings.iter().map(|s| s.value()).collect()
+        d.settings.iter().map(|s| s.value).collect()
     };
     assert_eq!(values(&opened[0]), values(&read[0]));
     assert!(matches!(offline.state().state, State::File(_)));

@@ -1,5 +1,4 @@
-use vebus::SettingReading;
-use vebus::table::{FLAG_BITS_PER_SETTING, FlagStatus, SettingDef, SettingSection, table};
+use device::{FlagStatus, Group, Setting};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Badge {
@@ -43,67 +42,53 @@ pub struct Shown {
     pub badge: Option<Badge>,
 }
 
-fn limit(reading: &SettingReading, def: &SettingDef, raw: u16) -> String {
-    if let Some(choice) = def.choice(raw) {
-        return choice.to_string();
-    }
-    let text = format!("{:.*}", reading.info.decimals(), reading.info.display(raw));
-    let symbol = &def.unit().symbol;
-    if symbol.is_empty() { text } else { format!("{text} {symbol}") }
+fn limit(setting: &Setting, raw: Option<i64>) -> String {
+    raw.map_or(String::new(), |raw| setting.text(raw))
 }
 
-fn setting_row(reading: &SettingReading, def: &SettingDef) -> Shown {
-    let (min, max, state) = if def.is_flags() {
-        let mask = reading.info.supported_flag_mask();
-        let on = (reading.raw & mask).count_ones();
+fn setting_row(setting: &Setting) -> Shown {
+    let (min, max, mut notes) = if setting.is_flags() {
+        let mask = setting.maximum.unwrap_or(0);
+        let on = (setting.raw & mask).count_ones();
         (
             String::new(),
             String::new(),
-            format!("{on} of {} on, mask 0x{mask:04X}", mask.count_ones()),
+            vec![format!("{on} of {} on, mask 0x{mask:04X}", mask.count_ones())],
         )
     } else {
-        let state =
-            if reading.info.contains(reading.raw) { String::new() } else { "outside range".into() };
-        (
-            limit(reading, def, reading.info.minimum),
-            limit(reading, def, reading.info.maximum),
-            state,
-        )
+        let range = if setting.contains(setting.raw) { None } else { Some("outside range".into()) };
+        (limit(setting, setting.minimum), limit(setting, setting.maximum), range.into_iter().collect())
     };
+    if !setting.writable {
+        notes.push("read only on the device".to_string());
+    }
     Shown {
-        kind: Kind::Setting(reading.id),
-        id: reading.id.to_string(),
-        name: def.name.clone(),
-        value: reading.display(),
+        kind: Kind::Setting(setting.id),
+        id: setting.key(),
+        name: setting.name.clone(),
+        value: setting.display(),
         on: None,
         min,
         max,
-        state,
+        state: notes.join(", "),
         badge: None,
     }
 }
 
-fn flag_rows(reading: &SettingReading, def: &SettingDef) -> Vec<Shown> {
-    let Some(base) = def.flags_base else {
-        return Vec::new();
-    };
-    let mask = reading.info.supported_flag_mask();
-    (0..FLAG_BITS_PER_SETTING)
-        .map(|i| {
-            let bit = base + i;
-            let on = reading.raw & (1 << i) != 0;
-            let reported = mask & (1 << i) != 0;
-            Shown {
-                kind: Kind::Flag(bit),
-                id: format!("bit {bit}"),
-                name: table().flag(bit).map_or("unused".to_string(), |f| f.name.clone()),
-                value: if on { "on".into() } else { "off".into() },
-                on: Some(on),
-                min: String::new(),
-                max: String::new(),
-                state: if reported { String::new() } else { "not reported".into() },
-                badge: Badge::of(table().flag_status(bit)),
-            }
+fn flag_rows(setting: &Setting) -> Vec<Shown> {
+    setting
+        .flags
+        .iter()
+        .map(|f| Shown {
+            kind: Kind::Flag(f.bit),
+            id: format!("bit {}", f.bit),
+            name: f.name.clone(),
+            value: if f.on { "on".into() } else { "off".into() },
+            on: Some(f.on),
+            min: String::new(),
+            max: String::new(),
+            state: if f.reported { String::new() } else { "not reported".into() },
+            badge: Badge::of(f.status),
         })
         .collect()
 }
@@ -112,31 +97,40 @@ fn matches(text: &str, filter: &str) -> bool {
     text.to_lowercase().contains(filter)
 }
 
-pub fn rows(settings: &[SettingReading], section: SettingSection, filter: &str) -> Vec<Shown> {
+pub fn rows(settings: &[Setting], group: &Group, filter: &str) -> Vec<Shown> {
     let filter = filter.trim().to_lowercase();
     let mut out = Vec::new();
-    for reading in settings {
-        let Some(def) = reading.def().filter(|d| d.section() == section) else {
-            continue;
-        };
-        let hit =
-            filter.is_empty() || reading.id.to_string() == filter || matches(&def.name, &filter);
-        let flags: Vec<Shown> = flag_rows(reading, def)
+    for setting in settings.iter().filter(|s| s.group == *group) {
+        let hit = filter.is_empty()
+            || setting.key().to_lowercase() == filter
+            || setting.id.to_string() == filter
+            || matches(&setting.name, &filter);
+        let flags: Vec<Shown> = flag_rows(setting)
             .into_iter()
             .filter(|f| hit || matches(&f.name, &filter) || f.id == filter)
             .collect();
         if hit || !flags.is_empty() {
-            out.push(setting_row(reading, def));
+            out.push(setting_row(setting));
             out.extend(flags);
         }
     }
     out
 }
 
-pub fn all(settings: &[SettingReading], filter: &str) -> Vec<(SettingSection, Vec<Shown>)> {
-    SettingSection::ALL
+pub fn groups(settings: &[Setting]) -> Vec<Group> {
+    let mut groups: Vec<Group> = settings.iter().map(|s| s.group.clone()).collect();
+    groups.sort();
+    groups.dedup();
+    groups
+}
+
+pub fn all(settings: &[Setting], filter: &str) -> Vec<(Group, Vec<Shown>)> {
+    groups(settings)
         .into_iter()
-        .map(|s| (s, rows(settings, s, filter)))
+        .map(|g| {
+            let shown = rows(settings, &g, filter);
+            (g, shown)
+        })
         .filter(|(_, r)| !r.is_empty())
         .collect()
 }

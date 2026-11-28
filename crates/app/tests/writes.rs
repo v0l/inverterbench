@@ -69,7 +69,7 @@ fn text(h: &Harness<'_, App>) -> String {
     out.join("\n")
 }
 
-fn raw(h: &Harness<'_, App>, id: u16) -> u16 {
+fn raw(h: &Harness<'_, App>, id: u16) -> i64 {
     h.state().settings().iter().find(|r| r.id == id).unwrap().raw
 }
 
@@ -143,7 +143,7 @@ fn a_confirmed_write_saves_a_snapshot_then_reads_back() {
     assert_eq!(raw(&h, 2), 2840);
     let path = h.state().edit.snapshot.clone().expect("snapshot path");
     assert!(path.starts_with(dir.path()) && path.exists());
-    let saved = inverter_config::snapshot::Snapshot::open(&path).unwrap();
+    let saved = inverter_config::snapshot::open(&path).unwrap();
     let ubat = saved.devices[0].settings.iter().find(|s| s.id == 2).unwrap();
     assert_eq!(ubat.raw, 2880);
     assert!(text(&h).contains("read back 28.40 V"), "{}", text(&h));
@@ -203,13 +203,13 @@ fn not_promoted_and_unused_bits_are_disabled_with_the_reason() {
     use inverter_config::edit::{FlagControl, flag_control};
     let dir = tempfile::tempdir().unwrap();
     let h = connected(app_in(dir.path(), Source::Simulator));
-    let flags0 = h.state().settings().iter().find(|r| r.id == 0).unwrap().clone();
+    let flags0 = h.state().readings().into_iter().find(|r| r.id == 0).unwrap();
     for bit in [9, 10, 12] {
         assert!(
             matches!(flag_control(&flags0, bit), FlagControl::Disabled(w) if w.contains("not promoted"))
         );
     }
     assert_eq!(flag_control(&flags0, 5), FlagControl::Editable);
-    let flags2 = h.state().settings().iter().find(|r| r.id == 60).unwrap().clone();
+    let flags2 = h.state().readings().into_iter().find(|r| r.id == 60).unwrap();
     assert!(matches!(flag_control(&flags2, 3), FlagControl::Disabled(w) if w.contains("unused")));
 }

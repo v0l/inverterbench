@@ -1,6 +1,6 @@
 [package]
 name = "inverter-config"
-description = "Read Victron VE.Bus inverters and chargers over an MK2 or MK3: devices, live values and every setting"
+description = "Read Victron VE.Bus inverters and chargers over an MK2 or MK3, and VE.Direct solar chargers and battery monitors: devices, live values and every setting"
 version.workspace = true
 edition.workspace = true
 rust-version = "1.95"
@@ -8,10 +8,11 @@ license.workspace = true
 
 [features]
 default = ["serial"]
-serial = ["vebus/serial"]
+serial = ["device/serial", "vebus/serial", "vedirect/serial"]
 writes = []
 
 [dependencies]
+device = { path = "../device" }
 dirs = "6"
 eframe = { version = "0.37", default-features = false, features = [
     "default_fonts",
@@ -24,7 +25,9 @@ egui_bench = "0.10.0"
 serde.workspace = true
 toml.workspace = true
 vebus = { path = "../vebus", default-features = false }
+vedirect = { path = "../vedirect", default-features = false }
 
 [dev-dependencies]
-egui_kittest = "0.37"
+egui_kittest = { version = "0.37", features = ["wgpu"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 tempfile = "3"

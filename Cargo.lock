@@ -794,11 +794,16 @@ version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0979c2e37860fcf13a2bea77508607f067a9a6a84ba9bd47b5e298582fb59b86"
 dependencies = [
+ "eframe",
  "egui",
+ "egui-wgpu",
+ "image",
  "kittest",
  "log",
+ "pollster",
  "serde",
  "toml 1.2.2+spec-1.1.0",
+ "wgpu",
 ]
 
 [[package]]
@@ -1994,15 +1999,18 @@ dependencies = [
 name = "inverter-config"
 version = "0.1.0"
 dependencies = [
+ "device",
  "dirs",
  "eframe",
  "egui",
  "egui_bench",
  "egui_kittest",
+ "image",
  "serde",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
  "vebus",
+ "vedirect",
 ]
 
 [[package]]

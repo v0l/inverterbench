@@ -1,19 +1,18 @@
+use device::{Device, Family, Identity, Live, Setting};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 #[cfg(feature = "writes")]
 use vebus::Misbehaviour;
-use vebus::client::Error;
-use vebus::command::{DeviceState, InfoPhase, LedStatus};
-use vebus::info::{AcReading, DcReading, MasterMultiLed};
-use vebus::table::table;
 #[cfg(feature = "writes")]
 use vebus::write::{SnapshotReceipt, Written};
-use vebus::{Link, Mk2, SettingReading, SimMulti};
+use vebus::{Link, SimMulti, VeBus};
+use vedirect::{SimVeDirect, VeDirect};
 
 pub const POLL: Duration = Duration::from_secs(1);
 pub const SIM_TIMEOUT: Duration = Duration::from_millis(50);
-pub const RAM_SCALE_IDS: std::ops::RangeInclusive<u8> = 0..=13;
+
+pub type BoxedLink = Box<dyn Link + Send>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Source {
@@ -21,6 +20,9 @@ pub enum Source {
     #[cfg(feature = "writes")]
     SimulatorFaulty(Misbehaviour),
     Port(String),
+    SimulatorMppt,
+    SimulatorBmv,
+    VeDirectPort(String),
 }
 
 impl Source {
@@ -29,7 +31,29 @@ impl Source {
             Source::Simulator => "simulator".to_string(),
             #[cfg(feature = "writes")]
             Source::SimulatorFaulty(how) => format!("simulator, {}", faulty_label(*how)),
-            Source::Port(path) => path.clone(),
+            Source::SimulatorMppt => "MPPT simulator".to_string(),
+            Source::SimulatorBmv => "BMV simulator".to_string(),
+            Source::Port(path) | Source::VeDirectPort(path) => path.clone(),
+        }
+    }
+
+    pub fn family(&self) -> Family {
+        match self {
+            Source::SimulatorMppt | Source::SimulatorBmv | Source::VeDirectPort(_) => {
+                Family::VeDirect
+            }
+            _ => Family::VeBus,
+        }
+    }
+
+    pub fn is_simulated(&self) -> bool {
+        !matches!(self, Source::Port(_) | Source::VeDirectPort(_))
+    }
+
+    pub fn simulator(family: Family) -> Source {
+        match family {
+            Family::VeBus => Source::Simulator,
+            Family::VeDirect => Source::SimulatorMppt,
         }
     }
 }
@@ -43,10 +67,32 @@ pub fn faulty_label(how: Misbehaviour) -> &'static str {
     }
 }
 
-impl Source {
-    pub fn is_simulated(&self) -> bool {
-        !matches!(self, Source::Port(_))
+pub fn sources(family: Family, ports: &[String]) -> Vec<(Source, String)> {
+    let mut options = match family {
+        Family::VeBus => vec![(Source::Simulator, "simulator, appendix 2 Multi".to_string())],
+        Family::VeDirect => vec![
+            (Source::SimulatorMppt, "simulator, SmartSolar MPPT 75/15".to_string()),
+            (Source::SimulatorBmv, "simulator, BMV-712 Smart".to_string()),
+        ],
+    };
+    #[cfg(feature = "writes")]
+    if family == Family::VeBus {
+        for how in [Misbehaviour::DropWrite, Misbehaviour::WrongReadBack, Misbehaviour::SilentMidWrite]
+        {
+            options.push((
+                Source::SimulatorFaulty(how),
+                format!("simulator that {}", faulty_label(how)),
+            ));
+        }
     }
+    options.extend(ports.iter().map(|p| {
+        let source = match family {
+            Family::VeBus => Source::Port(p.clone()),
+            Family::VeDirect => Source::VeDirectPort(p.clone()),
+        };
+        (source, p.clone())
+    }));
+    options
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,30 +110,11 @@ pub enum Command {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Found {
-    pub address: u8,
-    pub firmware: u32,
-    pub state: DeviceState,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Live {
-    pub state: DeviceState,
-    pub leds: LedStatus,
-    pub dc: Option<DcReading>,
-    pub ac: Option<AcReading>,
-    pub limit: Option<MasterMultiLed>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    Connected {
-        mk2_firmware: u32,
-        devices: Vec<Found>,
-    },
+    Connected(Identity),
     Settings {
         address: u8,
-        readings: Vec<SettingReading>,
+        settings: Vec<Setting>,
     },
     Live {
         address: u8,
@@ -96,7 +123,7 @@ pub enum Event {
     #[cfg(feature = "writes")]
     SettingRead {
         address: u8,
-        reading: SettingReading,
+        setting: Setting,
     },
     #[cfg(feature = "writes")]
     WriteDone {
@@ -109,6 +136,22 @@ pub enum Event {
     Trouble(String),
     Failed(String),
 }
+
+pub trait Target: Device + Send {
+    #[cfg(feature = "writes")]
+    fn mk2(&mut self) -> Option<&mut vebus::Mk2<BoxedLink>> {
+        None
+    }
+}
+
+impl Target for VeBus<BoxedLink> {
+    #[cfg(feature = "writes")]
+    fn mk2(&mut self) -> Option<&mut vebus::Mk2<BoxedLink>> {
+        Some(VeBus::mk2(self))
+    }
+}
+
+impl Target for VeDirect<BoxedLink> {}
 
 pub struct Connection {
     pub source: Source,
@@ -141,7 +184,7 @@ impl Connection {
         let (event_tx, events) = channel();
         let opened = source.clone();
         let thread = std::thread::Builder::new()
-            .name("vebus".into())
+            .name("device".into())
             .spawn(move || run(opened, allow_real, command_rx, event_tx, repaint))
             .ok();
         Connection { source, commands, events, thread }
@@ -166,31 +209,46 @@ impl Drop for Connection {
     }
 }
 
-fn open_link(source: &Source) -> Result<Box<dyn Link + Send>, String> {
+fn simulated(mut link: impl Link + Send + 'static) -> Result<BoxedLink, String> {
+    link.set_timeout(SIM_TIMEOUT).map_err(|e| e.to_string())?;
+    Ok(Box::new(link))
+}
+
+fn port(family: Family, path: &str) -> Result<BoxedLink, String> {
+    #[cfg(feature = "serial")]
+    {
+        let opened = match family {
+            Family::VeBus => vebus::link::serial::open(path),
+            Family::VeDirect => vedirect::open(path),
+        };
+        opened.map(|l| Box::new(l) as BoxedLink).map_err(|e| format!("could not open {path}: {e}"))
+    }
+    #[cfg(not(feature = "serial"))]
+    {
+        let _ = family;
+        Err(format!("could not open {path}: built without serial support"))
+    }
+}
+
+pub fn open_target(source: &Source) -> Result<Box<dyn Target>, String> {
+    let vebus = |link: BoxedLink| Box::new(VeBus::new(link)) as Box<dyn Target>;
+    let vedirect = |link: BoxedLink| Box::new(VeDirect::new(link)) as Box<dyn Target>;
     match source {
-        Source::Simulator => {
-            let mut sim = SimMulti::appendix2();
-            sim.set_timeout(SIM_TIMEOUT).map_err(|e| e.to_string())?;
-            Ok(Box::new(sim))
-        }
+        Source::Simulator => simulated(SimMulti::appendix2()).map(vebus),
         #[cfg(feature = "writes")]
         Source::SimulatorFaulty(how) => {
-            let mut sim = SimMulti::appendix2().misbehaving(*how);
-            sim.set_timeout(SIM_TIMEOUT).map_err(|e| e.to_string())?;
-            Ok(Box::new(sim))
+            simulated(SimMulti::appendix2().misbehaving(*how)).map(vebus)
         }
-        #[cfg(feature = "serial")]
-        Source::Port(path) => vebus::link::serial::open(path)
-            .map(|l| Box::new(l) as Box<dyn Link + Send>)
-            .map_err(|e| format!("could not open {path}: {e}")),
-        #[cfg(not(feature = "serial"))]
-        Source::Port(path) => Err(format!("could not open {path}: built without serial support")),
+        Source::Port(path) => port(Family::VeBus, path).map(vebus),
+        Source::SimulatorMppt => simulated(SimVeDirect::mppt()).map(vedirect),
+        Source::SimulatorBmv => simulated(SimVeDirect::bmv()).map(vedirect),
+        Source::VeDirectPort(path) => port(Family::VeDirect, path).map(vedirect),
     }
 }
 
 pub fn ports() -> Vec<String> {
     #[cfg(feature = "serial")]
-    return vebus::link::serial::SerialLink::available_ports();
+    return device::serial::SerialLink::available_ports();
     #[cfg(not(feature = "serial"))]
     Vec::new()
 }
@@ -221,150 +279,108 @@ fn run(
     repaint: impl Fn() + Send + 'static,
 ) {
     let out = Outbox { tx, repaint: Box::new(repaint) };
-    let link = match open_link(&source) {
-        Ok(link) => link,
+    let mut target = match open_target(&source) {
+        Ok(t) => t,
         Err(e) => return out.send(Event::Failed(e)),
     };
-    let mut mk2 = Mk2::new(link);
     let policy = Policy { writes: source.is_simulated() || allow_real };
-    if let Err(e) = session(&mut mk2, &commands, &out, policy) {
+    if let Err(e) = session(target.as_mut(), &commands, &out, policy) {
         out.send(Event::Failed(e.to_string()));
     }
 }
 
-fn session<L: Link>(
-    mk2: &mut Mk2<L>,
+fn session(
+    target: &mut dyn Target,
     commands: &Receiver<Command>,
     out: &Outbox,
     #[cfg_attr(not(feature = "writes"), allow(unused_variables))] policy: Policy,
-) -> Result<(), Error> {
-    let version = mk2.mk2_version()?;
-    let addresses = mk2.discover()?;
-    let mut devices = Vec::new();
-    for &address in &addresses {
-        mk2.select_address(address)?;
-        devices.push(Found {
-            address,
-            firmware: mk2.device_version()?,
-            state: mk2.device_state()?,
-        });
-    }
-    out.send(Event::Connected { mk2_firmware: version.version, devices });
-    if let Some(&first) = addresses.first() {
-        mk2.select_address(first)?;
-        mk2.load_ram_scales(RAM_SCALE_IDS)?;
-    }
-    read_all_settings(mk2, &addresses, out)?;
-    poll_all(mk2, &addresses, out)?;
+) -> device::Result<()> {
+    let identity = target.identify()?;
+    let addresses: Vec<u8> = identity.units.iter().map(|u| u.address).collect();
+    out.send(Event::Connected(identity));
+    read_all_settings(target, &addresses, out)?;
+    poll_all(target, &addresses, out)?;
     loop {
         match commands.recv_timeout(POLL) {
-            Ok(Command::Reload) => read_all_settings(mk2, &addresses, out)?,
+            Ok(Command::Reload) => read_all_settings(target, &addresses, out)?,
             #[cfg(feature = "writes")]
-            Ok(Command::Snapshot(receipt)) => accept_snapshot(mk2, receipt, policy, out),
+            Ok(Command::Snapshot(receipt)) => accept_snapshot(target, receipt, policy, out),
             #[cfg(feature = "writes")]
             Ok(Command::Write { address, id, raw }) => {
-                perform_write(mk2, address, id, raw, policy, out)?
+                perform_write(target, address, id, raw, policy, out)?
             }
             Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
-            Err(RecvTimeoutError::Timeout) => poll_all(mk2, &addresses, out)?,
+            Err(RecvTimeoutError::Timeout) => poll_all(target, &addresses, out)?,
         }
     }
 }
 
-fn read_all_settings<L: Link>(
-    mk2: &mut Mk2<L>,
+fn read_all_settings(
+    target: &mut dyn Target,
     addresses: &[u8],
     out: &Outbox,
-) -> Result<(), Error> {
+) -> device::Result<()> {
     for &address in addresses {
-        mk2.select_address(address)?;
-        let readings = read_settings(mk2)?;
-        out.send(Event::Settings { address, readings });
+        let settings = target.settings(address)?;
+        out.send(Event::Settings { address, settings });
     }
     Ok(())
 }
 
-pub fn read_settings<L: Link>(mk2: &mut Mk2<L>) -> Result<Vec<SettingReading>, Error> {
-    let mut readings = Vec::new();
-    for def in &table().settings {
-        match mk2.read_setting(def.id) {
-            Ok(reading) => readings.push(reading),
-            Err(Error::NotSupported(..)) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(readings)
-}
-
-fn poll_all<L: Link>(mk2: &mut Mk2<L>, addresses: &[u8], out: &Outbox) -> Result<(), Error> {
+fn poll_all(target: &mut dyn Target, addresses: &[u8], out: &Outbox) -> device::Result<()> {
     for &address in addresses {
-        match live(mk2, address) {
+        match target.live(address) {
             Ok(live) => out.send(Event::Live { address, live }),
-            Err(Error::Io(e)) => return Err(Error::Io(e)),
+            Err(e) if e.is_link() => return Err(e),
             Err(e) => out.send(Event::Trouble(format!("device {address}: {e}"))),
         }
     }
     Ok(())
 }
 
-fn soft<T>(r: Result<T, Error>) -> Result<Option<T>, Error> {
-    match r {
-        Ok(v) => Ok(Some(v)),
-        Err(Error::Io(e)) => Err(Error::Io(e)),
-        Err(_) => Ok(None),
-    }
-}
-
-pub fn live<L: Link>(mk2: &mut Mk2<L>, address: u8) -> Result<Live, Error> {
-    mk2.select_address(address)?;
-    let state = mk2.device_state()?;
-    let leds = mk2.led_status()?;
-    let dc = soft(mk2.dc_info())?.and_then(|d| d.reading(mk2.ram_scales()));
-    let ac = soft(mk2.ac_info(InfoPhase::L1))?.and_then(|a| a.reading(mk2.ram_scales()));
-    let limit = soft(mk2.master_multi_led())?;
-    Ok(Live { state, leds, dc, ac, limit })
-}
-
 #[cfg(feature = "writes")]
-fn accept_snapshot<L: Link>(
-    mk2: &mut Mk2<L>,
-    receipt: SnapshotReceipt,
-    policy: Policy,
-    out: &Outbox,
-) {
+fn accept_snapshot(target: &mut dyn Target, receipt: SnapshotReceipt, policy: Policy, out: &Outbox) {
     if !policy.writes {
         return out.send(Event::SnapshotRefused("writes are not allowed on this link".into()));
     }
+    let Some(mk2) = target.mk2() else {
+        return out.send(Event::SnapshotRefused("this device family has no write path".into()));
+    };
     if let Err(e) = mk2.provide_snapshot(receipt) {
         out.send(Event::SnapshotRefused(e.to_string()));
     }
 }
 
 #[cfg(feature = "writes")]
-fn perform_write<L: Link>(
-    mk2: &mut Mk2<L>,
+fn perform_write(
+    target: &mut dyn Target,
     address: u8,
     id: u16,
     raw: u16,
     policy: Policy,
     out: &Outbox,
-) -> Result<(), Error> {
+) -> device::Result<()> {
+    let refuse = |why: &str| Event::WriteDone { address, id, result: Err(format!("refused: {why}")) };
     if !policy.writes {
-        out.send(Event::WriteDone {
-            address,
-            id,
-            result: Err("refused: writes are not allowed on this link".into()),
-        });
+        out.send(refuse("writes are not allowed on this link"));
         return Ok(());
     }
+    let Some(mk2) = target.mk2() else {
+        out.send(refuse("this device family has no write path"));
+        return Ok(());
+    };
     mk2.select_address(address)?;
     let result = mk2.write_setting(id, raw);
-    if let Err(vebus::write::WriteError::Link(Error::Io(e))) = result {
-        return Err(Error::Io(e));
+    if let Err(vebus::write::WriteError::Link(vebus::Error::Io(e))) = result {
+        return Err(device::Error::Link(e));
     }
     out.send(Event::WriteDone { address, id, result: result.map_err(|e| e.to_string()) });
-    if let Some(reading) = soft(mk2.read_setting(id))? {
-        out.send(Event::SettingRead { address, reading });
+    match mk2.read_setting(id) {
+        Ok(reading) => {
+            out.send(Event::SettingRead { address, setting: vebus::session::setting(&reading) })
+        }
+        Err(vebus::Error::Io(e)) => return Err(device::Error::Link(e)),
+        Err(_) => {}
     }
     Ok(())
 }
