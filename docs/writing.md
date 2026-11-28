@@ -37,6 +37,11 @@ The rules come from the MK2 protocol document, section 7.3.13.
 
 A test fails if any other source file builds an `Unlocked` or issues a proof.
 
+The same token guards the other commands that change the device: CommandWriteViaID (7.3.11), reset
+`F 8` (6.3), Battery Operational Limits `F 9` (6.4) and panel state `S` (5). Each token is issued for
+one of them only, and `Mk2::reset_devices`, `Mk2::send_bol` and `Mk2::send_panel_state` need conditions
+1 and 3 as well. The app calls none of them.
+
 ## Write, read back, restore
 
 The app sends CommandWriteSetting then CommandWriteData (7.3.6, 7.3.7), waits for the 0x88 acknowledge, then reads the setting back. If the value differs, or the acknowledge or the read back is missing, the error says so and the previous value is written back and read again. The error states whether the restore worked. Nothing fails silently.
