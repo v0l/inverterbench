@@ -1,6 +1,6 @@
 [package]
 name = "device"
-description = "The device trait shared by the inverter-config protocol families, with settings, live values and snapshots"
+description = "The device trait shared by the inverterbench protocol families, with settings, live values and snapshots"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

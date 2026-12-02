@@ -4,9 +4,9 @@ use egui_kittest::Harness;
 #[cfg(not(feature = "writes"))]
 use egui_kittest::kittest::NodeT;
 use egui_kittest::kittest::Queryable;
-use inverter_config::app::{App, State, Tab};
-use inverter_config::rows::{self, Badge, Kind};
-use inverter_config::worker::Source;
+use inverterbench::app::{App, State, Tab};
+use inverterbench::rows::{self, Badge, Kind};
+use inverterbench::worker::Source;
 use std::time::{Duration, Instant};
 
 const SIM_SETTINGS: [u16; 17] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 44, 46, 60, 64];
@@ -255,7 +255,7 @@ fn a_snapshot_round_trips() {
     assert_eq!(opened.len(), read.len());
     assert_eq!(opened[0].firmware(), read[0].firmware());
     assert_eq!(opened[0].settings, read[0].settings);
-    let values = |d: &inverter_config::app::Device| -> Vec<f64> {
+    let values = |d: &inverterbench::app::Device| -> Vec<f64> {
         d.settings.iter().map(|s| s.value).collect()
     };
     assert_eq!(values(&opened[0]), values(&read[0]));
@@ -294,15 +294,15 @@ fn save_settings_opens_the_folder_browser() {
 #[test]
 fn a_port_that_will_not_open_says_why() {
     let mut app = App::new();
-    app.pick = Source::Port("/dev/inverter-config-no-such-port".into());
+    app.pick = Source::Port("/dev/inverterbench-no-such-port".into());
     let mut h = harness([1280.0, 800.0], app);
     h.get_by_label("connect").click();
     h.run_steps(2);
     wait_for(&mut h, "the port to fail", |a| matches!(a.state, State::Failed(_)));
     let (ok, status) = h.state().status_line();
     assert!(!ok);
-    assert!(status.contains("could not open /dev/inverter-config-no-such-port"), "{status}");
-    assert!(text(&h).contains("could not open /dev/inverter-config-no-such-port"));
+    assert!(status.contains("could not open /dev/inverterbench-no-such-port"), "{status}");
+    assert!(text(&h).contains("could not open /dev/inverterbench-no-such-port"));
     assert!(!h.state().connected());
 }
 
@@ -317,7 +317,7 @@ fn the_worker_reads_the_same_settings_over_long_frames() {
         mk2.select_address(0).unwrap();
         assert_eq!(mk2.detect_winmon_mode().unwrap(), mode);
         mk2.link_mut().reset_counters();
-        let readings = inverter_config::worker::read_settings(&mut mk2).unwrap();
+        let readings = inverterbench::worker::read_settings(&mut mk2).unwrap();
         let shown: Vec<(u16, String)> = readings.iter().map(|r| (r.id, r.display())).collect();
         (shown, mk2.link().round_trips())
     };

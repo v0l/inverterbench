@@ -1,9 +1,9 @@
-use inverter_config::app::{App, Slot, Tab, run};
-use inverter_config::worker::Source;
+use inverterbench::app::{App, Slot, Tab, run};
+use inverterbench::worker::Source;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: inverter-config [--sim | --sim-mppt | --sim-bmv] [--tab connection|device|settings|compare] [--open <snapshot.toml>]
+const USAGE: &str = "usage: inverterbench [--sim | --sim-mppt | --sim-bmv] [--tab connection|device|settings|compare] [--open <snapshot.toml>]
   --sim       connect to the built-in VE.Bus simulator on start (never a real port)
   --sim-mppt  connect to the built-in VE.Direct MPPT simulator on start
   --sim-bmv   connect to the built-in VE.Direct BMV simulator on start
@@ -49,7 +49,7 @@ fn main() -> ExitCode {
                     Some(p) if p == "live" => app.live_when_ready(slot),
                     Some(p) => {
                         if let Err(e) = app.load_side(slot, std::path::Path::new(&p)) {
-                            eprintln!("inverter-config: {e}");
+                            eprintln!("inverterbench: {e}");
                             return ExitCode::FAILURE;
                         }
                     }
@@ -70,13 +70,13 @@ fn main() -> ExitCode {
     if let Some(path) = open
         && let Err(e) = app.open_snapshot(&path)
     {
-        eprintln!("inverter-config: {e}");
+        eprintln!("inverterbench: {e}");
         return ExitCode::FAILURE;
     }
     match run(app) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("inverter-config: {e}");
+            eprintln!("inverterbench: {e}");
             ExitCode::FAILURE
         }
     }

@@ -4,12 +4,12 @@ Writing is built and tested against the simulator only. No Victron inverter and 
 
 ## Switches
 
-- The cargo feature `writes` of `inverter-config` compiles the write widgets. The default build has none, and a test checks that the settings view has no input, checkbox or combo box besides the filter.
-- Edit mode is offered only for the simulator links. A real serial port needs `INVERTER_CONFIG_ALLOW_REAL_WRITES=1` in the environment as well. A banner says which case is active.
+- The cargo feature `writes` of `inverterbench` compiles the write widgets. The default build has none, and a test checks that the settings view has no input, checkbox or combo box besides the filter.
+- Edit mode is offered only for the simulator links. A real serial port needs `INVERTERBENCH_ALLOW_REAL_WRITES=1` in the environment as well. A banner says which case is active.
 
 ```
-cargo run -p inverter-config --features writes -- --sim
-INVERTER_CONFIG_ALLOW_REAL_WRITES=1 cargo run -p inverter-config --features writes
+cargo run -p inverterbench --features writes -- --sim
+INVERTERBENCH_ALLOW_REAL_WRITES=1 cargo run -p inverterbench --features writes
 ```
 
 ## Safety rules
@@ -63,7 +63,7 @@ Do this only with a Multi or Quattro you can afford to reconfigure, connected th
 
 1. Read only first. Run `cargo run -p vebus --example probe -- --port /dev/ttyUSB0`. Check the firmware, the state and a few settings against VictronConnect or VE Configure.
 2. Open the app without the feature, connect, and save settings from the settings tab. Keep that file somewhere safe.
-3. Run with `--features writes` and `INVERTER_CONFIG_ALLOW_REAL_WRITES=1`. Connect and confirm the red banner.
+3. Run with `--features writes` and `INVERTERBENCH_ALLOW_REAL_WRITES=1`. Connect and confirm the red banner.
 4. Pick one harmless setting, for example UBatAbsorption moved by 0.1 V, or Repeated Absorption Time by one minute. Review the diff, confirm, and check the read back.
 5. Check the same value in VE Configure.
 6. Restore from snapshot, confirm, and check the value is back in both tools.

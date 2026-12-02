@@ -510,7 +510,7 @@ impl App {
 
     fn header(&mut self, ui: &mut Ui) {
         let narrow = ui.available_width() < HEADER_NARROW;
-        let title = egui::RichText::new("INVERTER CONFIG")
+        let title = egui::RichText::new("INVERTERBENCH")
             .font(legend_font(16.0))
             .color(VALUE)
             .extra_letter_spacing(2.0);
@@ -607,7 +607,7 @@ impl App {
             #[cfg(feature = "writes")]
             note(
                 ui,
-                "Reading sends only read commands. Writing is possible only for VE.Bus, in edit mode on the settings tab, and only on the simulator unless INVERTER_CONFIG_ALLOW_REAL_WRITES=1 is set. VE.Direct is read only.",
+                "Reading sends only read commands. Writing is possible only for VE.Bus, in edit mode on the settings tab, and only on the simulator unless INVERTERBENCH_ALLOW_REAL_WRITES=1 is set. VE.Direct is read only.",
                 LEGEND,
             );
         });
@@ -1028,12 +1028,12 @@ pub fn run(app: App) -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([360.0, 480.0])
-            .with_title("inverter config")
-            .with_app_id("inverter-config"),
+            .with_title("inverterbench")
+            .with_app_id("inverterbench"),
         ..Default::default()
     };
     eframe::run_native(
-        "inverter-config",
+        "inverterbench",
         opts,
         Box::new(move |cc| {
             install(&cc.egui_ctx);

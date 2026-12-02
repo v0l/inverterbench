@@ -86,7 +86,7 @@ jobs:
         run: cargo test --release --locked --workspace --target ${{ matrix.target }}
 
       - name: Build
-        run: cargo build --release --locked -p inverter-config --target ${{ matrix.target }}
+        run: cargo build --release --locked -p inverterbench --target ${{ matrix.target }}
 
       - name: Install cargo-deb
         if: runner.os == 'Linux'
@@ -103,13 +103,13 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ github.event.inputs.tag || github.ref_name }}"
-          name="inverter-config-${version}-${{ matrix.target }}"
+          name="inverterbench-${version}-${{ matrix.target }}"
           mkdir -p "dist/${name}"
           bin_dir="target/${{ matrix.target }}/release"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            cp "${bin_dir}/inverter-config.exe" "dist/${name}/"
+            cp "${bin_dir}/inverterbench.exe" "dist/${name}/"
           else
-            cp "${bin_dir}/inverter-config" "dist/${name}/"
+            cp "${bin_dir}/inverterbench" "dist/${name}/"
           fi
           cp README.md LICENSE CHANGELOG.md "dist/${name}/"
           cd dist
@@ -125,11 +125,11 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ github.event.inputs.tag || github.ref_name }}"
-          cargo deb -p inverter-config \
+          cargo deb -p inverterbench \
             --target ${{ matrix.target }} \
             --no-build \
             --deb-version "${version#v}" \
-            --output "dist/inverter-config-${version}-${{ matrix.target }}.deb"
+            --output "dist/inverterbench-${version}-${{ matrix.target }}.deb"
 
       - name: Build .dmg
         if: runner.os == 'macOS'
@@ -137,19 +137,19 @@ jobs:
           set -euo pipefail
           version="${{ github.event.inputs.tag || github.ref_name }}"
           bin_dir="target/${{ matrix.target }}/release"
-          app="dmg/Inverter Config.app"
+          app="dmg/Inverterbench.app"
           mkdir -p "${app}/Contents/MacOS" "${app}/Contents/Resources"
           sed "s/__VERSION__/${version#v}/g" packaging/macos/Info.plist > "${app}/Contents/Info.plist"
-          cp "${bin_dir}/inverter-config" "${app}/Contents/MacOS/"
+          cp "${bin_dir}/inverterbench" "${app}/Contents/MacOS/"
           codesign --force --sign - "${app}"
           ln -s /Applications dmg/Applications
           cp README.md LICENSE dmg/
           hdiutil create \
-            -volname "Inverter Config" \
+            -volname "Inverterbench" \
             -srcfolder dmg \
             -fs HFS+ \
             -format UDZO \
-            -ov "dist/inverter-config-${version}-${{ matrix.target }}.dmg"
+            -ov "dist/inverterbench-${version}-${{ matrix.target }}.dmg"
 
       - name: Build .msi
         if: runner.os == 'Windows'
@@ -163,8 +163,8 @@ jobs:
             -pdbtype none \
             -d "Version=${msi_version}" \
             -d "BinDir=target/${{ matrix.target }}/release" \
-            -o "dist/inverter-config-${version}-${{ matrix.target }}.msi" \
-            packaging/windows/inverter-config.wxs
+            -o "dist/inverterbench-${version}-${{ matrix.target }}.msi" \
+            packaging/windows/inverterbench.wxs
 
       - uses: actions/upload-artifact@v4
         with:
@@ -186,8 +186,8 @@ jobs:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           mkdir -p dist
-          name=inverter-config-${TAG}-source.tar.gz
-          git ls-files --recurse-submodules -z | tar --null -T - --transform "s,^,inverter-config-${TAG}/," -czf "dist/$name"
+          name=inverterbench-${TAG}-source.tar.gz
+          git ls-files --recurse-submodules -z | tar --null -T - --transform "s,^,inverterbench-${TAG}/," -czf "dist/$name"
           (cd dist && sha256sum "$name" > "$name.sha256")
       - name: Release notes
         env:

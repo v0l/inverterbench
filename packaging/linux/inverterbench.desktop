@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Inverter Config
+Name=Inverterbench
 GenericName=Inverter Configuration
 Comment=Read and configure Victron VE.Bus inverters and chargers
-Exec=inverter-config
+Exec=inverterbench
 Terminal=false
 Categories=Utility;Electronics;
 Keywords=victron;inverter;multiplus;quattro;ve.bus;

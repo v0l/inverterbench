@@ -3,7 +3,8 @@ use crate::{Family, Identity, Unit};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const FORMAT: &str = "inverter-config settings snapshot";
+pub const FORMAT: &str = "inverterbench settings snapshot";
+pub const READABLE_FORMATS: [&str; 2] = [FORMAT, "inverter-config settings snapshot"];
 pub const VERSION: u32 = 2;
 pub const READABLE_VERSIONS: [u32; 2] = [1, 2];
 pub const SUFFIX: &str = ".toml";
@@ -112,7 +113,7 @@ impl Snapshot {
         catalog: impl Fn(Family) -> &'static dyn Catalog,
     ) -> Result<Snapshot, String> {
         let mut snapshot: Snapshot = toml::from_str(text).map_err(|e| e.to_string())?;
-        if snapshot.format != FORMAT {
+        if !READABLE_FORMATS.contains(&snapshot.format.as_str()) {
             return Err(format!("not a settings snapshot: format is {:?}", snapshot.format));
         }
         if !READABLE_VERSIONS.contains(&snapshot.version) {

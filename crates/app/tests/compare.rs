@@ -1,9 +1,9 @@
 use device::{Family, Setting, Unit};
 use egui_kittest::Harness;
-use inverter_config::app::{App, Device, Side, Slot, Tab, family_mismatch};
-use inverter_config::diff::{Change, diff};
-use inverter_config::rows::Kind;
-use inverter_config::worker::Source;
+use inverterbench::app::{App, Device, Side, Slot, Tab, family_mismatch};
+use inverterbench::diff::{Change, diff};
+use inverterbench::rows::Kind;
+use inverterbench::worker::Source;
 use std::time::{Duration, Instant};
 
 type SettingReading = Setting;
@@ -153,7 +153,7 @@ fn a_ve_configure_file_compares_with_a_snapshot_of_itself_changed() {
 
 #[test]
 fn a_saved_snapshot_compares_with_a_modified_copy() {
-    use inverter_config::snapshot::{DeviceRecord, Snapshot};
+    use inverterbench::snapshot::{DeviceRecord, Snapshot};
     let base = simulated();
     let device = |settings: &[SettingReading]| DeviceRecord {
         address: 0,
@@ -242,7 +242,7 @@ fn the_compare_tab_fits_a_phone() {
 }
 
 fn save_vedirect(dir: &std::path::Path, name: &str, settings: &[Setting]) -> std::path::PathBuf {
-    use inverter_config::snapshot::{DeviceRecord, Snapshot};
+    use inverterbench::snapshot::{DeviceRecord, Snapshot};
     let unit = Unit {
         version: "1.16".into(),
         firmware: 0x4116,

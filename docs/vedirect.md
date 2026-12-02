@@ -108,8 +108,8 @@ state message after the first HEX request. `tests/sim.rs` runs them end to end.
 Connection tab, protocol VE.Direct, then the MPPT or BMV simulator or a serial port:
 
 ```
-cargo run -p inverter-config -- --sim-mppt --tab device
-cargo run -p inverter-config -- --sim-bmv --tab device
+cargo run -p inverterbench -- --sim-mppt --tab device
+cargo run -p inverterbench -- --sim-bmv --tab device
 ```
 
 Snapshots use the same file format as VE.Bus with `family = "vedirect"` (version 2, see

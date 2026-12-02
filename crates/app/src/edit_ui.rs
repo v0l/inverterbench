@@ -93,7 +93,7 @@ impl App {
             } else {
                 note(
                     ui,
-                    "REAL WRITES ARE ENABLED by INVERTER_CONFIG_ALLOW_REAL_WRITES=1. A wrong setting can damage the inverter. This path has never been run on hardware.",
+                    "REAL WRITES ARE ENABLED by INVERTERBENCH_ALLOW_REAL_WRITES=1. A wrong setting can damage the inverter. This path has never been run on hardware.",
                     FAULT,
                 );
             }

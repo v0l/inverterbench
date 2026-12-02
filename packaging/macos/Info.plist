@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>Inverter Config</string>
+	<string>Inverterbench</string>
 	<key>CFBundleDisplayName</key>
-	<string>Inverter Config</string>
+	<string>Inverterbench</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.v0l.inverter-config</string>
+	<string>io.v0l.inverterbench</string>
 	<key>CFBundleExecutable</key>
-	<string>inverter-config</string>
+	<string>inverterbench</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleVersion</key>

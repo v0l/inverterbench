@@ -5,7 +5,7 @@ use vebus::SettingReading;
 use vebus::table::{FLAG_BITS_PER_SETTING, FlagStatus, table};
 use vebus::write::{Refusal, SnapshotReceipt, WritePlan};
 
-pub const ALLOW_REAL_WRITES_VAR: &str = "INVERTER_CONFIG_ALLOW_REAL_WRITES";
+pub const ALLOW_REAL_WRITES_VAR: &str = "INVERTERBENCH_ALLOW_REAL_WRITES";
 
 pub fn real_writes_allowed_by_env() -> bool {
     std::env::var(ALLOW_REAL_WRITES_VAR).is_ok_and(|v| v == "1")

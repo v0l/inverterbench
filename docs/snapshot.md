@@ -20,7 +20,7 @@ Top level:
 
 | key | type | meaning |
 |---|---|---|
-| `format` | string | always `"inverter-config settings snapshot"` |
+| `format` | string | `"inverterbench settings snapshot"`. Older files say `"inverter-config settings snapshot"` and still open. |
 | `version` | integer | `2`. Versions 1 and 2 are read; any other is refused. |
 | `saved_unix` | integer | seconds since 1970-01-01 UTC when it was written |
 | `source` | string | the link it was read from: `simulator`, a serial port path, or the snapshot it was saved from |
@@ -77,14 +77,15 @@ the file.
 
 Version 1 files have no `family`, `interface` or per device `version`, and carry the MK2 version as
 `mk2_firmware`. They are read as VE.Bus with `interface = "mk2"`. Every version 1 setting has
-`default`, `minimum` and `maximum`. `crates/app/tests/data/vebus-v1.toml` is one.
+`default`, `minimum` and `maximum`. `crates/app/tests/data/vebus-v1.toml` is a version 1 one and keeps the older format string,
+"inverter-config settings snapshot". The app writes the format above and opens both.
 
 ## VE.Bus example
 
 Cut down to one plain setting and one flags setting with two of its sixteen flags:
 
 ```toml
-format = "inverter-config settings snapshot"
+format = "inverterbench settings snapshot"
 version = 2
 saved_unix = 1763725000
 source = "simulator"
@@ -139,7 +140,7 @@ maximum = 3200
 A SmartSolar MPPT 75/15 with one writable register and one read only register:
 
 ```toml
-format = "inverter-config settings snapshot"
+format = "inverterbench settings snapshot"
 version = 2
 saved_unix = 1763725000
 source = "MPPT simulator"

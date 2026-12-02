@@ -1,5 +1,5 @@
 use device::Family;
-use inverter_config::snapshot::{FORMAT, VERSION, parse};
+use inverterbench::snapshot::{FORMAT, VERSION, parse};
 
 const DOC: &str = include_str!("../../../docs/snapshot.md");
 const V1: &str = include_str!("data/vebus-v1.toml");

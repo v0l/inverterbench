@@ -2,8 +2,8 @@
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use inverter_config::app::{App, Tab};
-use inverter_config::worker::Source;
+use inverterbench::app::{App, Tab};
+use inverterbench::worker::Source;
 use std::time::{Duration, Instant};
 use vebus::Misbehaviour;
 
@@ -95,7 +95,7 @@ fn edit_is_offered_for_the_simulator_with_a_banner() {
 #[test]
 fn a_real_port_is_not_offered_edit_without_the_env_var() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = app_in(dir.path(), Source::Port("/dev/inverter-config-no-such-port".into()));
+    let mut app = app_in(dir.path(), Source::Port("/dev/inverterbench-no-such-port".into()));
     assert!(!app.edit_offered());
     app.edit.allow_real = true;
     assert!(!app.edit_offered());
@@ -143,7 +143,7 @@ fn a_confirmed_write_saves_a_snapshot_then_reads_back() {
     assert_eq!(raw(&h, 2), 2840);
     let path = h.state().edit.snapshot.clone().expect("snapshot path");
     assert!(path.starts_with(dir.path()) && path.exists());
-    let saved = inverter_config::snapshot::open(&path).unwrap();
+    let saved = inverterbench::snapshot::open(&path).unwrap();
     let ubat = saved.devices[0].settings.iter().find(|s| s.id == 2).unwrap();
     assert_eq!(ubat.raw, 2880);
     assert!(text(&h).contains("read back 28.40 V"), "{}", text(&h));
@@ -200,7 +200,7 @@ fn after_a_write_the_selection_stays_and_shows_the_new_value() {
 
 #[test]
 fn not_promoted_and_unused_bits_are_disabled_with_the_reason() {
-    use inverter_config::edit::{FlagControl, flag_control};
+    use inverterbench::edit::{FlagControl, flag_control};
     let dir = tempfile::tempdir().unwrap();
     let h = connected(app_in(dir.path(), Source::Simulator));
     let flags0 = h.state().readings().into_iter().find(|r| r.id == 0).unwrap();

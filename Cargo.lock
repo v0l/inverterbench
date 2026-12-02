@@ -1996,7 +1996,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "inverter-config"
+name = "inverterbench"
 version = "0.1.0"
 dependencies = [
  "device",

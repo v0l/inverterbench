@@ -1,5 +1,5 @@
 [package]
-name = "inverter-config"
+name = "inverterbench"
 description = "Read Victron VE.Bus inverters and chargers over an MK2 or MK3, and VE.Direct solar chargers and battery monitors: devices, live values and every setting"
 version.workspace = true
 edition.workspace = true
@@ -7,7 +7,7 @@ rust-version = "1.95"
 license.workspace = true
 
 [package.metadata.deb]
-name = "inverter-config"
+name = "inverterbench"
 maintainer = "v0l <kieran@harkin.me>"
 copyright = "v0l"
 license-file = ["../../LICENSE", "0"]
@@ -15,9 +15,9 @@ section = "electronics"
 priority = "optional"
 extended-description = "Read and configure Victron VE.Bus inverters and chargers over an MK2 or MK3 interface."
 assets = [
-    ["target/release/inverter-config", "usr/bin/", "755"],
-    ["../../packaging/linux/inverter-config.desktop", "usr/share/applications/", "644"],
-    ["../../README.md", "usr/share/doc/inverter-config/README.md", "644"],
+    ["target/release/inverterbench", "usr/bin/", "755"],
+    ["../../packaging/linux/inverterbench.desktop", "usr/share/applications/", "644"],
+    ["../../README.md", "usr/share/doc/inverterbench/README.md", "644"],
 ]
 
 [features]

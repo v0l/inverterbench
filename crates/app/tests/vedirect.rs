@@ -4,8 +4,8 @@ use egui_kittest::Harness;
 #[cfg(not(feature = "writes"))]
 use egui_kittest::kittest::NodeT;
 use egui_kittest::kittest::Queryable;
-use inverter_config::app::{App, State, Tab};
-use inverter_config::worker::Source;
+use inverterbench::app::{App, State, Tab};
+use inverterbench::worker::Source;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -262,12 +262,12 @@ fn the_vedirect_live_values_keep_arriving() {
 fn a_vedirect_port_that_will_not_open_says_why() {
     let mut app = App::new();
     app.choose_family(device::Family::VeDirect);
-    app.pick = Source::VeDirectPort("/dev/inverter-config-no-such-port".into());
+    app.pick = Source::VeDirectPort("/dev/inverterbench-no-such-port".into());
     let mut h = harness(DESKTOP, app);
     h.get_by_label("connect").click();
     h.run_steps(2);
     wait_for(&mut h, "the port to fail", |a| matches!(a.state, State::Failed(_)));
     let (ok, status) = h.state().status_line();
     assert!(!ok);
-    assert!(status.contains("could not open /dev/inverter-config-no-such-port"), "{status}");
+    assert!(status.contains("could not open /dev/inverterbench-no-such-port"), "{status}");
 }
