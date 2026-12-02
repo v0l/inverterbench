@@ -4,27 +4,39 @@ use inverterbench::snapshot::{FORMAT, VERSION, parse};
 const DOC: &str = include_str!("../../../docs/snapshot.md");
 const V1: &str = include_str!("data/vebus-v1.toml");
 
-fn examples() -> Vec<&'static str> {
-    DOC.match_indices("```toml\n")
+fn examples_in(doc: &str) -> Vec<String> {
+    let doc = doc.replace("\r\n", "\n");
+    doc.match_indices("```toml\n")
         .map(|(at, _)| {
             let start = at + 8;
-            let len = DOC[start..].find("```").expect("example is closed");
-            &DOC[start..start + len]
+            let len = doc[start..].find("```").expect("example is closed");
+            doc[start..start + len].to_string()
         })
         .collect()
 }
 
-fn vebus_example() -> &'static str {
-    examples()[0]
+fn examples() -> Vec<String> {
+    examples_in(DOC)
 }
 
-fn vedirect_example() -> &'static str {
-    examples()[1]
+#[test]
+fn examples_are_found_in_a_crlf_checkout() {
+    let crlf = DOC.replace("\r\n", "\n").replace('\n', "\r\n");
+    assert_eq!(examples_in(&crlf), examples());
+    assert!(examples().len() >= 2);
+}
+
+fn vebus_example() -> String {
+    examples().remove(0)
+}
+
+fn vedirect_example() -> String {
+    examples().remove(1)
 }
 
 #[test]
 fn the_documented_vebus_example_opens() {
-    let s = parse(vebus_example()).unwrap();
+    let s = parse(&vebus_example()).unwrap();
     assert_eq!((s.format.as_str(), s.version, s.family), (FORMAT, VERSION, Family::VeBus));
     assert_eq!(s.interface_firmware, Some(1_130_131));
     assert_eq!(s.devices[0].firmware, 2_629_459);
@@ -34,7 +46,7 @@ fn the_documented_vebus_example_opens() {
 
 #[test]
 fn the_documented_vedirect_example_opens() {
-    let s = parse(vedirect_example()).unwrap();
+    let s = parse(&vedirect_example()).unwrap();
     assert_eq!(s.family, Family::VeDirect);
     assert_eq!(s.devices[0].product_id, Some(0xA053));
     let max = s.devices[0].settings.iter().find(|x| x.id == 0xEDF0).unwrap();
