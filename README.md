@@ -16,52 +16,55 @@ The second is Victron VE.Direct (SmartSolar and BlueSolar MPPT, BMV, SmartShunt)
   a simulator or a serial port, see each device's firmware, state and live values, and every setting
   in a read-only table. The app reaches both families only through the `Device` trait. "save
   settings" writes a snapshot ([docs/snapshot.md](docs/snapshot.md)) and "open snapshot" shows one
-  without a device. The default build never writes to a device.
+  without a device. The compare tab lists the settings and flags that differ between two sides, each a
+  snapshot, a VE Configure `.rvms` file or the live device.
 
 Not a monitoring dashboard or a cloud service. No firmware flashing.
 
-## Safety rule
+## What works and what is unverified
 
-Nothing in this repository writes to a device it cannot identify. In the current slice no code path
-writes to a device at all: the write encoders exist and are tested against the document, but calling
-them needs an `Unlocked` token that nothing creates yet. Writes are refused for any setting ID that is
-not in the table, for unused flags and for the flags Victron marks "Not promoted option", which the
-document says can damage the device.
+Works and tested against the Victron documents and the simulators: MK2 and MK3 framing, VE.Bus device
+discovery, reading every setting, flag and live value, VE.Direct text and HEX reads for MPPT and BMV,
+snapshot save and open, VE Configure `.rvms` import, the compare tab.
 
-## Build
+Unverified: nothing has run against real hardware yet, on any family. The serial links, timing and the
+MK3 path have only met the simulators. The macOS dmg, the Windows msi and the release workflow have not
+run on CI. Writing to a device is not available.
+
+## Safe writing rules
+
+Nothing in this repository writes to a device it cannot identify. Today no code path writes at all: the
+write encoders exist and are tested against the document, but calling them needs an `Unlocked` token
+that nothing creates yet. When writing arrives it follows these rules.
+
+- No write to a device or firmware the app does not know.
+- Every write needs a token for that one command, issued only after the user confirms.
+- The user sees a diff of old and new values first, and a snapshot backup is saved before the first write.
+- A backup can be restored through the same path.
+- Setting IDs outside the table, unused flags and the flags Victron marks "Not promoted option" are
+  refused, because the document says those can damage the device.
+
+## Run
 
 ```
-cargo test --workspace
 cargo run -p inverterbench
 cargo run -p inverterbench -- --sim --tab device
 cargo run -p inverterbench -- --sim-mppt --tab device
 cargo run -p inverterbench -- --sim-bmv --tab device
 cargo run -p vebus --example probe -- --sim
 cargo run -p vebus --example probe -- --port /dev/ttyUSB0
+cargo test --workspace
 ```
 
 The probe only reads. The protocol reference is in `docs/victron/`.
 
-## Compare
-
-The compare tab takes two sides, each a snapshot, a VE Configure `.rvms` file or the live device, and
-lists the settings and flags that differ with both values. It is read only.
-
 ## Releasing
 
-A release is a pushed `v*` tag that equals the workspace version and has a section in `CHANGELOG.md`.
-`.github/workflows/release.yml` builds tar.gz, zip, deb, dmg and msi, a source archive and
-`SHA256SUMS`. A manual run with a `tag` input builds without publishing. The repository has no remote
-yet, so the workflow has never run. Needs: a remote, then bump the version and the CHANGELOG, `cargo check
---workspace --locked`, tag, push the tag. The app has no icon yet: the macOS bundle has no `icon.icns`, the msi has no
-`icon.ico` and the deb installs no icon under `usr/share/icons`. Add `packaging/macos/icon.icns` and
-`packaging/windows/icon.ico`, then reference them in `Info.plist` (`CFBundleIconFile`) and
-`inverterbench.wxs` (`Icon`, `ARPPRODUCTICON`), and an icon asset in the deb metadata.
-
-Checked locally: `actionlint` passes on the workflow, `cargo deb -p inverterbench` builds a deb with the
-binary, desktop file and docs, the wxs and plist parse as XML, and the source archive and release notes
-steps run. Not run, because they need the CI runners: the macOS dmg, the Windows msi (no `wix` here) and a
-workflow dispatch.
+A release is a pushed `v*` tag that equals the workspace version and has a `## [x.y.z]` section in
+`CHANGELOG.md`. `.github/workflows/release.yml` builds `inverterbench-<tag>-<target>` as tar.gz, zip,
+deb, dmg and msi, plus `inverterbench-<tag>-source.tar.gz` with its `.sha256`, and `SHA256SUMS`. A manual
+run with a `tag` input builds without publishing. The app has no icon yet, so the dmg, msi and deb carry
+none.
 
 ## Licence
 
