@@ -1,6 +1,7 @@
 use crate::diff::{self, Change, Difference};
 use crate::rows::{self, Badge, Kind, Shown};
 use crate::snapshot::{DeviceRecord, SUFFIX, Snapshot};
+use crate::store::Store;
 use crate::worker::{self, Connection, Event, Source};
 use device::{Family, Identity, Interface, Live, Setting, Unit};
 use egui::{Color32, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
@@ -116,6 +117,7 @@ pub struct App {
     pub filter: String,
     pub notice: Option<(bool, String)>,
     pub snapshot_dir: PathBuf,
+    store: Option<Store>,
     pub first: Option<Side>,
     pub second: Option<Side>,
     pub unit: usize,
@@ -149,6 +151,7 @@ impl App {
             snapshot_dir: dirs::document_dir()
                 .or_else(dirs::home_dir)
                 .unwrap_or_else(|| PathBuf::from(".")),
+            store: None,
             first: None,
             second: None,
             unit: 0,
@@ -158,6 +161,23 @@ impl App {
             connection: None,
             browser: None,
             wants_connect: false,
+        }
+    }
+
+    pub fn with_store(mut self, store: Store) -> App {
+        if let Some(dir) = store.get("snapshot.dir") {
+            self.snapshot_dir = PathBuf::from(dir);
+        }
+        self.store = Some(store);
+        self
+    }
+
+    fn remember_snapshot_dir(&mut self, dir: &Path) {
+        self.snapshot_dir = dir.to_path_buf();
+        if let Some(store) = &mut self.store
+            && let Err(e) = store.set("snapshot.dir", &dir.to_string_lossy())
+        {
+            log::warn!("could not remember the snapshot folder: {e}");
         }
     }
 
@@ -262,7 +282,7 @@ impl App {
     pub fn save_in(&mut self, dir: &Path) -> Result<PathBuf, String> {
         let snapshot = self.snapshot().ok_or("no settings have been read yet")?;
         let path = snapshot.save_in(dir)?;
-        self.snapshot_dir = dir.to_path_buf();
+        self.remember_snapshot_dir(dir);
         Ok(path)
     }
 
@@ -273,7 +293,7 @@ impl App {
         self.shown_family = family;
         self.state = State::File(path.to_path_buf());
         if let Some(dir) = path.parent() {
-            self.snapshot_dir = dir.to_path_buf();
+            self.remember_snapshot_dir(dir);
         }
         Ok(())
     }
@@ -319,7 +339,7 @@ impl App {
         let label = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         self.set_side(slot, Some(Side { label, family, devices }));
         if let Some(dir) = path.parent() {
-            self.snapshot_dir = dir.to_path_buf();
+            self.remember_snapshot_dir(dir);
         }
         Ok(())
     }

@@ -1,7 +1,7 @@
 use device::{Device, Family, Identity, Live, Setting};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 #[cfg(feature = "writes")]
 use vebus::Misbehaviour;
 #[cfg(feature = "writes")]
@@ -298,7 +298,23 @@ fn session(
     out: &Outbox,
     #[cfg_attr(not(feature = "writes"), allow(unused_variables))] policy: Policy,
 ) -> device::Result<()> {
+    let started = Instant::now();
     let identity = target.identify()?;
+    log::info!(
+        "identified {} {:?} unit(s) in {} ms",
+        identity.units.len(),
+        identity.family,
+        started.elapsed().as_millis()
+    );
+    for unit in &identity.units {
+        log::info!(
+            "device {}: {} firmware {} version {}",
+            unit.address,
+            unit.title(),
+            unit.firmware,
+            unit.version
+        );
+    }
     let addresses: Vec<u8> = identity.units.iter().map(|u| u.address).collect();
     out.send(Event::Connected(identity));
     read_all_settings(target, &addresses, out)?;
@@ -324,7 +340,18 @@ fn read_all_settings(
     out: &Outbox,
 ) -> device::Result<()> {
     for &address in addresses {
-        let settings = target.settings(address)?;
+        let started = Instant::now();
+        let settings = target.settings(address).inspect_err(|e| {
+            log::error!("read settings from device {address} failed: {e}");
+        })?;
+        for s in &settings {
+            log::debug!("read device {address} setting {} {} raw {}", s.id, s.name, s.raw);
+        }
+        log::info!(
+            "read {} settings from device {address} in {} ms",
+            settings.len(),
+            started.elapsed().as_millis()
+        );
         out.send(Event::Settings { address, settings });
     }
     Ok(())
@@ -335,7 +362,10 @@ fn poll_all(target: &mut dyn Target, addresses: &[u8], out: &Outbox) -> device::
         match target.live(address) {
             Ok(live) => out.send(Event::Live { address, live }),
             Err(e) if e.is_link() => return Err(e),
-            Err(e) => out.send(Event::Trouble(format!("device {address}: {e}"))),
+            Err(e) => {
+                log::warn!("live reading of device {address} failed: {e}");
+                out.send(Event::Trouble(format!("device {address}: {e}")))
+            }
         }
     }
     Ok(())
@@ -349,12 +379,16 @@ fn accept_snapshot(
     out: &Outbox,
 ) {
     if !policy.writes {
+        log::warn!("snapshot refused: writes are not allowed on this link");
         return out.send(Event::SnapshotRefused("writes are not allowed on this link".into()));
     }
     let Some(mk2) = target.mk2() else {
+        log::warn!("snapshot refused: this device family has no write path");
         return out.send(Event::SnapshotRefused("this device family has no write path".into()));
     };
+    let path = receipt.path.display().to_string();
     if let Err(e) = mk2.provide_snapshot(receipt) {
+        log::warn!("snapshot {path} refused: {e}");
         out.send(Event::SnapshotRefused(e.to_string()));
     }
 }
@@ -368,8 +402,11 @@ fn perform_write(
     policy: Policy,
     out: &Outbox,
 ) -> device::Result<()> {
-    let refuse =
-        |why: &str| Event::WriteDone { address, id, result: Err(format!("refused: {why}")) };
+    log::info!("write confirmed by the user: device {address} setting {id} to raw {raw}");
+    let refuse = |why: &str| {
+        log::warn!("write refused: device {address} setting {id}: {why}");
+        Event::WriteDone { address, id, result: Err(format!("refused: {why}")) }
+    };
     if !policy.writes {
         out.send(refuse("writes are not allowed on this link"));
         return Ok(());
@@ -379,7 +416,16 @@ fn perform_write(
         return Ok(());
     };
     mk2.select_address(address)?;
+    let name = mk2.read_setting(id).map(|r| vebus::session::setting(&r).name).unwrap_or_default();
     let result = mk2.write_setting(id, raw);
+    match &result {
+        Ok(w) => log::info!(
+            "write confirmed: device {address} {name} {id} {} -> {raw} read back {}",
+            w.previous,
+            w.read_back
+        ),
+        Err(e) => log::error!("write failed: device {address} {name} {id} to {raw}: {e}"),
+    }
     if let Err(vebus::write::WriteError::Link(vebus::Error::Io(e))) = result {
         return Err(device::Error::Link(e));
     }
