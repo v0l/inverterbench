@@ -112,6 +112,9 @@ jobs:
             cp "${bin_dir}/inverterbench" "dist/${name}/"
           fi
           cp README.md LICENSE CHANGELOG.md "dist/${name}/"
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            cp packaging/linux/inverterbench.desktop "dist/${name}/"
+          fi
           cd dist
           if [ "${{ matrix.archive }}" = "zip" ]; then
             7z a "${name}.zip" "${name}"
