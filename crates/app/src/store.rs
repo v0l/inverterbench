@@ -3,8 +3,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub const VERSION: u32 = 1;
-pub const KEYS: [(&str, &str); 2] = [
+pub const KEYS: [(&str, &str); 3] = [
     ("snapshot.dir", "folder where saved settings snapshots are written and opened"),
+    ("ui.tab", "the tab the window opens on: connection, device, settings or compare"),
     ("log.level", "log level: error, warn, info, debug or trace, RUST_LOG overrides it"),
 ];
 

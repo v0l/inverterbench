@@ -29,6 +29,15 @@ pub enum Tab {
 }
 
 impl Tab {
+    pub fn name(self) -> &'static str {
+        match self {
+            Tab::Connection => "connection",
+            Tab::Device => "device",
+            Tab::Settings => "settings",
+            Tab::Compare => "compare",
+        }
+    }
+
     pub fn parse(text: &str) -> Option<Tab> {
         match text {
             "connection" => Some(Tab::Connection),
@@ -165,11 +174,23 @@ impl App {
     }
 
     pub fn with_store(mut self, store: Store) -> App {
+        if let Some(tab) = store.get("ui.tab").and_then(Tab::parse) {
+            self.tab = tab;
+        }
         if let Some(dir) = store.get("snapshot.dir") {
             self.snapshot_dir = PathBuf::from(dir);
         }
         self.store = Some(store);
         self
+    }
+
+    pub fn remember_tab(&mut self) {
+        if let Some(store) = &mut self.store
+            && store.get("ui.tab") != Some(self.tab.name())
+            && let Err(e) = store.set("ui.tab", self.tab.name())
+        {
+            log::warn!("could not remember the tab: {e}");
+        }
     }
 
     fn remember_snapshot_dir(&mut self, dir: &Path) {
@@ -486,6 +507,7 @@ impl App {
             self.connect(&ctx);
         }
         self.poll();
+        self.remember_tab();
         self.fill_live_slots();
         egui::Panel::top("header")
             .frame(egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin {

@@ -41,6 +41,21 @@ fn the_snapshot_folder_is_remembered_in_the_store() {
 }
 
 #[test]
+fn the_open_tab_is_a_window_setting_kept_in_the_store() {
+    use inverterbench::app::{App, Tab};
+    let state = tempfile::tempdir().unwrap();
+    let paths = Paths::new(state.path());
+    let mut app = App::new().with_store(Store::open(&paths).unwrap());
+    assert_eq!(app.tab, Tab::Connection);
+    app.tab = Tab::Compare;
+    app.remember_tab();
+    let (_, got) = run(state.path(), &["config", "get", "ui.tab"]);
+    assert_eq!(got.trim(), "compare");
+    let again = App::new().with_store(Store::open(&paths).unwrap());
+    assert_eq!(again.tab, Tab::Compare);
+}
+
+#[test]
 fn a_read_a_confirmed_write_and_a_refused_write_are_in_the_log() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::new(dir.path());
