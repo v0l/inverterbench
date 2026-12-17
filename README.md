@@ -58,6 +58,25 @@ cargo test --workspace
 
 The probe only reads. The protocol reference is in `docs/victron/`.
 
+## Logging, headless commands and settings
+
+Logging uses the `log` facade with `flexi_logger` for the file: one persistent log in the state
+directory (`~/.local/state/inverterbench/logs`, override with `--state-dir` or
+`INVERTERBENCH_STATE_DIR`), rotated at 1 MiB keeping 5 files, plus a console stream. The level comes
+from `RUST_LOG`, else the `log.level` setting, else `info`. Every device read, every confirmed write
+(setting, old raw, new raw, the read back) and every refusal or failure is logged, and a panic is
+logged with a backtrace. Serials and file contents are not logged.
+
+```
+inverterbench check --write 2=2840        read the simulator, snapshot, confirm one write
+inverterbench check --source /dev/ttyUSB0 --json
+inverterbench log path|tail|export <file>|level [error|warn|info|debug|trace]
+inverterbench config get|set|export|import
+```
+
+The window app keeps its settings in `settings.toml` in the state directory. A `config.toml` next to
+it seeds an empty store once. Saved settings snapshots are user data and stay separate.
+
 ## Releasing
 
 A release is a pushed `v*` tag that equals the workspace version and has a `## [x.y.z]` section in

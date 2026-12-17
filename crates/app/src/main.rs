@@ -1,4 +1,6 @@
 use inverterbench::app::{App, Slot, Tab, run};
+use inverterbench::logging;
+use inverterbench::store::{Paths, Store};
 use inverterbench::worker::Source;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -10,12 +12,33 @@ const USAGE: &str = "usage: inverterbench [--sim | --sim-mppt | --sim-bmv] [--ta
   --tab       the tab to show first
   --open      open a settings snapshot for viewing
   --first, --second  a snapshot or .rvms file, or `live`, for the compare tab
-  --unit      the unit the compare tab shows";
+  --unit      the unit the compare tab shows
+headless: inverterbench log path|tail|export|level, check, config get|set|export|import (see --help of each)";
 
 fn main() -> ExitCode {
-    let mut app = App::new();
+    let mut args = std::env::args().skip(1).peekable();
+    if inverterbench::cli::wants_cli(args.peek().map(String::as_str)) {
+        return inverterbench::cli::main(args);
+    }
+    let paths = Paths::resolve();
+    let store = match Store::open(&paths) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("inverterbench: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let spec = logging::level_spec(&store);
+    let _log = match logging::init(&paths, &spec) {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("inverterbench: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    logging::startup_block(&paths, &spec, &store);
+    let mut app = App::new().with_store(store);
     let mut open: Option<PathBuf> = None;
-    let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--sim" => app.connect_on_start(Source::Simulator),
