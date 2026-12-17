@@ -20,6 +20,7 @@ pub struct Pending {
     pub new: u16,
     pub old_text: String,
     pub new_text: String,
+    pub range: String,
     pub changes: Vec<String>,
 }
 
@@ -137,6 +138,7 @@ pub fn pending(address: u8, reading: &SettingReading, new: u16) -> Pending {
         new,
         old_text: shown(reading, reading.raw),
         new_text: shown(reading, new),
+        range: range_text(reading),
         changes: flag_changes(reading, reading.raw, new),
     }
 }

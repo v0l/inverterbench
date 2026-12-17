@@ -122,6 +122,58 @@ fn nothing_is_sent_before_the_confirm_modal_is_accepted() {
 }
 
 #[test]
+fn the_confirmation_fits_a_phone_with_old_new_range_and_target_whole() {
+    for width in [390.0, 412.0] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = connected(app_in(dir.path(), Source::Simulator));
+        enter_edit(&mut h, 2, "28.4");
+        click(&mut h, "review change");
+        h.set_size(egui::vec2(width, 844.0));
+        h.run_steps(3);
+        let mut lines = Vec::new();
+        for c in &h.output().shapes {
+            collect(&c.shape, c.clip_rect, &mut lines);
+        }
+        let find = |what: &str| {
+            lines
+                .iter()
+                .find(|(t, ..)| t.contains(what))
+                .unwrap_or_else(|| panic!("{width}: {what:?} not painted"))
+        };
+        for what in ["28.80 V", "28.40 V", "to", "device 0 firmware"] {
+            let (t, rows, full, clip) = find(what);
+            assert_eq!(*rows, 1, "{width}: {t:?} wraps");
+            assert!(
+                full.left() >= -0.5
+                    && full.right() <= width + 0.5
+                    && full.right() <= clip.right() + 0.5,
+                "{width}: {t:?} is cut at {full:?} clip {clip:?}"
+            );
+        }
+        let (range, ..) = find(" to ");
+        assert!(range.contains("V"), "{range}");
+        click(&mut h, "cancel");
+    }
+}
+
+fn collect(
+    s: &egui::Shape,
+    clip: egui::Rect,
+    out: &mut Vec<(String, usize, egui::Rect, egui::Rect)>,
+) {
+    match s {
+        egui::Shape::Text(t) => out.push((
+            t.galley.text().to_string(),
+            t.galley.rows.len(),
+            s.visual_bounding_rect(),
+            clip,
+        )),
+        egui::Shape::Vec(v) => v.iter().for_each(|s| collect(s, clip, out)),
+        _ => {}
+    }
+}
+
+#[test]
 fn an_out_of_range_value_cannot_be_reviewed() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = connected(app_in(dir.path(), Source::Simulator));

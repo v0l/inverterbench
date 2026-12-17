@@ -385,18 +385,40 @@ fn every_tab_fits_a_phone() {
     assert!((a.left() - b.left()).abs() < 1.0 && (b.left() - c.left()).abs() < 1.0);
 }
 
+fn clipped_text(h: &Harness<'_, App>) -> Vec<String> {
+    fn walk(s: &egui::Shape, clip: egui::Rect, out: &mut Vec<String>) {
+        match s {
+            egui::Shape::Text(t) => {
+                let full = s.visual_bounding_rect();
+                if full.right() > clip.right() + 0.5 && clip.intersects(full) {
+                    out.push(format!("{:?} {full:?} clip {clip:?}", t.galley.text()));
+                }
+            }
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, clip, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for c in &h.output().shapes {
+        walk(&c.shape, c.clip_rect, &mut out);
+    }
+    out
+}
+
 #[test]
-fn the_wide_table_scrolls_inside_its_card_on_a_phone() {
-    let mut h = connected([390.0, 4000.0]);
-    show_tab(&mut h, Tab::Settings);
-    let shown = text(&h);
-    assert!(shown.contains("UBatAbsorption"));
-    assert!(
-        !painted(&h).iter().any(|(t, _)| t == "STATE"),
-        "the last column should be scrolled out of view"
-    );
-    let over = overflow(&h, 390.0);
-    assert!(over.is_empty(), "{}", over.join("\n"));
+fn the_settings_rows_show_value_min_and_max_whole_on_a_phone() {
+    for width in [390.0, 412.0] {
+        let mut h = connected([width, 4000.0]);
+        show_tab(&mut h, Tab::Settings);
+        let all = text(&h);
+        for t in ["UBatAbsorption", "28.80 V", "MIN", "MAX"] {
+            assert!(all.contains(t), "{width}: {t:?} is not painted");
+        }
+        let clipped = clipped_text(&h);
+        assert!(clipped.is_empty(), "{width}: clipped text:\n{}", clipped.join("\n"));
+        let over = overflow(&h, width);
+        assert!(over.is_empty(), "{}", over.join("\n"));
+    }
 }
 
 #[test]

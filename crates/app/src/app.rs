@@ -981,7 +981,36 @@ fn diff_table(ui: &mut Ui, found: &[Difference]) {
     );
 }
 
+fn stacked(ui: &mut Ui, shown: &[Shown]) {
+    for s in shown {
+        let flag = matches!(s.kind, Kind::Flag(_));
+        let name = if flag { format!("  {}", s.name) } else { s.name.clone() };
+        Line::new().value(&s.id).tint(LEGEND).gap(8.0).value(name).wrapped(ui);
+        let value_tint = match s.on {
+            Some(false) => LEGEND,
+            _ => TRACE,
+        };
+        let mut line = Line::new().legend("value").gap(4.0).value(&s.value).tint(value_tint);
+        if !s.min.is_empty() || !s.max.is_empty() {
+            line = line.gap(12.0).legend("min").gap(4.0).value(&s.min);
+            line = line.gap(12.0).legend("max").gap(4.0).value(&s.max);
+        }
+        line.wrapped(ui);
+        let state = match s.badge {
+            Some(b) => b.text().to_string(),
+            None => s.state.clone(),
+        };
+        if !state.is_empty() {
+            Line::new().note(state).wrapped(ui);
+        }
+        ui.add_space(4.0);
+    }
+}
+
 fn table(ui: &mut Ui, id: &str, shown: &[Shown]) {
+    if ui.available_width() < NARROW {
+        return stacked(ui, shown);
+    }
     let need: f32 = COLUMNS.iter().map(|c| c.1).sum::<f32>() + 6.0;
     egui::ScrollArea::horizontal().id_salt(("table", id)).auto_shrink([false, true]).show(
         ui,

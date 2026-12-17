@@ -114,7 +114,8 @@ impl App {
                 return;
             }
             if let Some(path) = &self.edit.snapshot {
-                Line::new().legend("snapshot").value(path.display().to_string()).wrapped(ui);
+                Line::new().legend("snapshot").show(ui);
+                Line::new().value(path.display().to_string()).wrapped(ui);
             } else {
                 hint(ui, "A snapshot of every setting is saved before the first write.");
             }
@@ -381,11 +382,8 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_width(width);
                 modal_title(ui, &confirm.title);
-                Line::new()
-                    .legend("target")
-                    .column(ui, 80.0)
-                    .value(format!("{target} on {link}"))
-                    .wrapped(ui);
+                Line::new().legend("target").show(ui);
+                Line::new().value(format!("{target} on {link}")).wrapped(ui);
                 ui.add_space(6.0);
                 let w = ui.available_width();
                 egui::ScrollArea::vertical()
@@ -405,6 +403,13 @@ impl App {
                                     .column(ui, 60.0)
                                     .set(&item.new_text)
                                     .show(ui);
+                                if !item.range.is_empty() {
+                                    Line::new()
+                                        .legend("range")
+                                        .column(ui, 60.0)
+                                        .value(&item.range)
+                                        .wrapped(ui);
+                                }
                                 for change in &item.changes {
                                     Line::new().note(change).wrapped(ui);
                                 }
