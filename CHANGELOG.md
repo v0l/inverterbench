@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-23
+
+- Fix: the AUR package panicked at start on a clean Arch. The window libraries it loads at run time are now listed, and the desktop file ships in the Linux archive.
+- Fix: a release dry run no longer fails at checkout before the tag exists.
+- Settings rows stack at phone width instead of being clipped.
+- Logging: every device read and confirmed write goes to a rotating log, a `check` command reads and snapshots without a window, and the app keeps its settings in a store.
+- Releases publish debs to apt.v0l.io and packages to the AUR.
+
 ## [0.1.0] - 2026-12-02
 
 - Read only app for Victron VE.Bus over an MK2 or MK3 or the built in simulator: devices, live values and every setting and flag.
