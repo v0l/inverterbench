@@ -1,3 +1,4 @@
+use eframe::{egui_wgpu, wgpu};
 #[cfg(not(feature = "writes"))]
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -12,8 +13,17 @@ use std::time::{Duration, Instant};
 const DESKTOP: [f32; 2] = [1280.0, 800.0];
 const PHONE: [f32; 2] = [390.0, 844.0];
 
+fn renderer_without_vulkan_layers() -> egui_wgpu::WgpuSetup {
+    let mut setup = egui_kittest::wgpu::default_wgpu_setup();
+    if let egui_wgpu::WgpuSetup::CreateNew(new) = &mut setup {
+        new.instance_descriptor.flags = wgpu::InstanceFlags::empty();
+    }
+    setup
+}
+
 fn harness(size: [f32; 2], app: App) -> Harness<'static, App> {
-    let mut h = Harness::builder().with_size(size).with_max_steps(16).wgpu().build_ui_state(
+    let builder = Harness::builder().with_size(size).with_max_steps(16);
+    let mut h = builder.wgpu_setup(renderer_without_vulkan_layers()).build_ui_state(
         |ui, app: &mut App| {
             egui_bench::install(ui.ctx());
             app.show(ui);
